@@ -1,5 +1,14 @@
 schema: spec-driven
 
+context: |
+  The WebUI pages use only JavaScript written in this repository. Never add a third-party
+  JavaScript framework or library (React, Vue, jQuery, a charting library, ...) to the WebUI,
+  whether vendored, loaded from a CDN or installed with a package manager: each one is a lasting
+  maintenance and security cost for every cluster. The only exceptions are the ones listed in
+  openspec/specs/webui-frontend-dependencies/spec.md (today: Swagger UI for the API explorer,
+  which can be turned off). A proposal that needs a new one must modify that spec and justify it against its
+  conditions.
+
 # Project context (optional)
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.
