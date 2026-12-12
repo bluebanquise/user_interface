@@ -14,9 +14,9 @@
   <p class="mb-4">BMC: <span id="host-bmc"></span> (<span id="host-protocol"></span>)</p>
   <div class="buttons mb-0">
     <span class="mr-2">Power:</span>
-    <button class="button is-success" onclick="powerAction('on')">On</button>
-    <button class="button is-danger" onclick="powerAction('off')">Off</button>
-    <button class="button is-warning" onclick="powerAction('reset')">Reset</button>
+    <button class="button" onclick="powerAction('on')">On</button>
+    <button class="button is-danger is-outlined" onclick="powerAction('off')">Off</button>
+    <button class="button is-danger is-outlined" onclick="powerAction('reset')">Reset</button>
     <span class="ml-5 mr-2">Next boot (BMC):</span>
     <button class="button" onclick="bootAction('pxe')">PXE</button>
     <button class="button" onclick="bootAction('disk')">Disk</button>
@@ -26,14 +26,14 @@
 
 <!-- Console log, read only: filled by loadConsole() every 2 seconds -->
 <h2 class="title is-4">Console</h2>
-<div class="level mb-2">
-  <div class="level-left">
-    <div class="level-item">
+<div class="webui-toolbar mb-2">
+  <div class="webui-toolbar-group">
+    <div class="webui-toolbar-item">
       <label class="checkbox"><input type="checkbox" id="console-follow" checked> Follow (scroll to the end)</label>
     </div>
   </div>
-  <div class="level-right">
-    <div class="level-item">
+  <div class="webui-toolbar-group">
+    <div class="webui-toolbar-item">
       <span class="is-size-7 has-text-grey" id="console-status"></span>
     </div>
   </div>
@@ -74,10 +74,10 @@ async function loadHost() {
   const age = document.getElementById('host-age');
   power.textContent = host.text;
   if (host.as_of === null) {
-    power.className = 'tag is-medium is-light';
+    power.className = 'tag is-medium';
     age.textContent = '';
   } else if (isStale(host.as_of, host.refresh)) {
-    power.className = 'tag is-medium is-light';
+    power.className = 'tag is-medium';
     power.textContent = 'old data (was ' + host.text + ')';
     age.textContent = 'read ' + ageText(host.as_of);
   } else {
@@ -88,7 +88,7 @@ async function loadHost() {
     } else if (host.state === 'error') {
       power.className = 'tag is-medium is-danger';
     } else {
-      power.className = 'tag is-medium is-light';
+      power.className = 'tag is-medium';
     }
     age.textContent = 'read ' + ageText(host.as_of);
   }
@@ -164,7 +164,8 @@ async function loadJobs() {
   for (const job of data.jobs.slice(0, 10)) {
     const row = element('tr');
     const started = element('td');
-    const link = element('a', null, new Date(job.started * 1000).toLocaleString());
+    const link = element('a');
+    link.appendChild(timeElement(job.started));
     link.href = 'jobs/' + job.job;
     started.appendChild(link);
     row.appendChild(started);

@@ -38,7 +38,9 @@ on the host before this role (the role checks it). The daemon itself listens on 
 
 The packs of the left menu, the tiles of the overview and the rows of the packs page all come from
 one inventory variable, shared by all WebUI packs. Set it once, for example in
-`group_vars/all`. The federator is the entry named `cluster`, written first by convention:
+`group_vars/all`. The federator is the entry named `cluster`, written first by convention. The
+order of the list is the order of the menu, the cards, About and the API explorer; the recommended
+one is supervision, operation, then slurm:
 
 ```yaml
 bluebanquise_webui_packs:
@@ -46,6 +48,10 @@ bluebanquise_webui_packs:
     label: Cluster overview
   - name: supervision
     label: Supervision
+  - name: operation
+    label: Operation
+  - name: slurm
+    label: Slurm
 ```
 
 When not set, the menu shows only the federator, and the overview has no tile.
@@ -74,6 +80,56 @@ A viewer sees the overview and the cluster map, without links to host pages.
     - role: bluebanquise.management.bluebanquise_supervision
 ```
 
+## Several clusters
+
+The WebUI can show other BlueBanquise clusters, each with its own management host, WebUI packs,
+users and BlueBanquise version: the cluster list of the top bar links to each one, and shows its
+state when opened; About lists their versions and compatibility. Actions stay on each cluster's
+own pages.
+
+The browser reads the other clusters directly, with the login it holds for each one: this
+federator holds no password and calls nothing. Two settings, one on each side:
+
+* on this cluster, the clusters to show (the WebUI base address of each):
+
+```yaml
+bluebanquise_webui_clusters:
+  - name: hpc2
+    label: HPC 2
+    url: https://mgmt2.example.com/webui/
+```
+
+* on each cluster shown, the WebUI addresses allowed to read its summaries (here, this cluster's),
+  exact `scheme://host[:port]`, no wildcard. Shared by all its packs:
+
+```yaml
+bluebanquise_webui_allowed_origins:
+  - https://mgmt1.example.com
+```
+
+A listed address may only read the summaries (`GET /webui/<pack>/api/summary`) and the pack list
+(`GET /webui/cluster/api/packs`), with the user's own login and level on that cluster. Writes are
+never allowed from another address. Nothing is allowed when the list is empty (the default).
+
+**Cluster list.** Every page of every pack then shows a cluster button in the top bar, next to
+Display: this cluster's name (`bluebanquise_webui_cluster_label`) and a list linking to every
+cluster's overview. As every page shows it, set `bluebanquise_webui_clusters` and
+`bluebanquise_webui_cluster_label` for all the packs (in the inventory, like `bluebanquise_webui_packs`).
+
+**Connect.** A cluster starts "not connected" in the list: browsers send a login to another
+address only when it asks for one, and the WebUI never makes a login window appear unasked. Connect
+in the list asks for it: the browser reuses the login of that cluster's WebUI if it is open in
+another tab, or shows its login window once. Its state then shows until the browser is closed. Firefox keeps logins
+separate per site: for clusters on different domains, it asks the login once on the overview even
+if the other WebUI is open.
+
+**HTTPS.** If this WebUI is HTTPS, the other clusters must be too: a browser blocks HTTP reads from
+an HTTPS page (the role refuses such a cluster when `bluebanquise_webui_https_only` is set).
+
+**Compatibility.** A pack of another cluster speaking another contract is not used for its state. A
+BlueBanquise version outside `bluebanquise_webui_compatible_bluebanquise` (default `>=3.0,<4.0`) is
+shown with a warning, and used. About lists every cluster and its packs with their versions.
+
 ## How the map is colored
 
 Each pack gives a state for the hosts it knows: `ok`, `error`, `maintenance` or `unknown`. The
@@ -100,7 +156,9 @@ Every pack answers two routes for the federator (contract version 1), read by th
 
 ```
 {"contract": 1, "pack": "supervision", "version": "1.1.0", "as_of": 1794746670, "refresh": 1800,
- "cluster": {"state": "error", "text": "510 ok, 2 error"},
+ "cluster": {"state": "error", "text": "510 ok, 2 error",
+             "facts": [{"value": 510, "label": "ok", "state": "ok"}, {"value": 2, "label": "error", "state": "error"},
+                       {"value": 0, "label": "maintenance", "state": "maintenance"}, {"value": 0, "label": "unknown", "state": "unknown"}]},
  "hosts": {"c001": {"state": "ok", "text": "ok", "url": "hosts/c001", "as_of": 1794746670}}}
 ```
 
@@ -108,8 +166,10 @@ Every pack answers two routes for the federator (contract version 1), read by th
   `contract` and `refresh`. `404` (as JSON) when the pack has nothing to say about the host.
 
 `as_of` is the time of the data, in seconds since 1970, `refresh` the seconds between two
-refreshes of the data, `url` the page of the host in the pack (relative to the pack). Fields are
-only ever added: an incompatible change would be `"contract": 2`, reported on the packs page.
+refreshes of the data, `facts` the numbers of `text` as data for the pack cards (`value`, `label`,
+`state`, or `null` for a neutral fact, and `total` for a share), `url` the page of the host in the
+pack (relative to the pack). Fields are only ever added: an incompatible change would be
+`"contract": 2`, reported on the packs page.
 
 ## REST API
 
@@ -184,6 +244,10 @@ To update Swagger UI (for example after a security release):
 | `bluebanquise_webui_login_max_failures` | `10` | Failed logins of one client address within `bluebanquise_webui_login_failure_window` before it gets 429. Shared by all packs, see [WebUI security](../../README.md#webui-security) |
 | `bluebanquise_webui_login_failure_window` | `300` | Seconds over which failed logins are counted. Shared by all packs |
 | `bluebanquise_webui_https_only` | `false` | Redirect plain HTTP to HTTPS and send HSTS. Needs TLS set up first. Shared by all packs |
+| `bluebanquise_webui_clusters` | `[]` | Other clusters: `name`, `label`, `url` (WebUI base address), for the cluster list of the top bar and About. Shared by all packs. See [Several clusters](#several-clusters) |
+| `bluebanquise_webui_cluster_label` | `This cluster` | Name of this cluster in the cluster list of the top bar. Shared by all packs |
+| `bluebanquise_webui_allowed_origins` | `[]` | WebUI addresses (`scheme://host[:port]`) of other clusters allowed to read the summaries. Shared by all packs |
+| `bluebanquise_webui_compatible_bluebanquise` | `>=3.0,<4.0` | BlueBanquise core versions this WebUI supports, shown in About. Shared by all packs |
 | `bluebanquise_federator_log_level` | `INFO` | Daemon log level |
 | `bluebanquise_federator_enable_services` | `bb_enable_services`, else `true` | Enable the service at boot |
 | `bluebanquise_federator_start_services` | `bb_start_services`, else `true` | Start (and restart on change) the service |

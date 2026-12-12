@@ -7,26 +7,26 @@
 
 <!-- Counts: filled by loadHosts() -->
 <div class="columns is-mobile is-multiline">
-  <div class="column">
-    <div class="box has-text-centered">
+  <div class="column is-half-mobile">
+    <div class="box has-text-centered webui-count">
       <p class="heading">Power on</p>
       <p class="title has-text-success" id="count-on">-</p>
     </div>
   </div>
-  <div class="column">
-    <div class="box has-text-centered">
+  <div class="column is-half-mobile">
+    <div class="box has-text-centered webui-count">
       <p class="heading">Power off</p>
       <p class="title" id="count-off">-</p>
     </div>
   </div>
-  <div class="column">
-    <div class="box has-text-centered">
+  <div class="column is-half-mobile">
+    <div class="box has-text-centered webui-count">
       <p class="heading">BMC error</p>
       <p class="title has-text-danger" id="count-error">-</p>
     </div>
   </div>
-  <div class="column">
-    <div class="box has-text-centered">
+  <div class="column is-half-mobile">
+    <div class="box has-text-centered webui-count">
       <p class="heading">Not read yet</p>
       <p class="title has-text-grey" id="count-unknown">-</p>
     </div>
@@ -44,9 +44,9 @@
   </div>
   <div class="buttons mb-0">
     <span class="mr-2">Power:</span>
-    <button class="button is-success" onclick="powerAction('on')">On</button>
-    <button class="button is-danger" onclick="powerAction('off')">Off</button>
-    <button class="button is-warning" onclick="powerAction('reset')">Reset</button>
+    <button class="button" onclick="powerAction('on')">On</button>
+    <button class="button is-danger is-outlined" onclick="powerAction('off')">Off</button>
+    <button class="button is-danger is-outlined" onclick="powerAction('reset')">Reset</button>
     <span class="ml-5 mr-2">Next boot (BMC):</span>
     <button class="button" onclick="bootAction('pxe')">PXE</button>
     <button class="button" onclick="bootAction('disk')">Disk</button>
@@ -55,18 +55,18 @@
 </div>
 
 <!-- Map: one box per function group, one tile per host. Legend on the right. -->
-<div class="level">
-  <div class="level-left">
-    <div class="level-item">
+<div class="webui-toolbar">
+  <div class="webui-toolbar-group">
+    <div class="webui-toolbar-item">
       <label class="checkbox"><input type="checkbox" id="click-adds" checked> Click on a host adds it to Hosts (else opens its page)</label>
     </div>
   </div>
-  <div class="level-right">
-    <div class="level-item">
-      <span class="tile-host state-ok"></span>&nbsp;on&nbsp;&nbsp;
-      <span class="tile-host has-background-grey-dark"></span>&nbsp;off&nbsp;&nbsp;
-      <span class="tile-host state-error"></span>&nbsp;BMC error&nbsp;&nbsp;
-      <span class="tile-host state-unknown"></span>&nbsp;not read yet, or old
+  <div class="webui-toolbar-group">
+    <div class="webui-toolbar-item">
+      <span class="webui-legend-item"><span class="tile-host state-ok"></span> on</span>
+      <span class="webui-legend-item"><span class="tile-host has-background-grey-dark"></span> off</span>
+      <span class="webui-legend-item"><span class="tile-host state-error"></span> BMC error</span>
+      <span class="webui-legend-item"><span class="tile-host state-unknown"></span> not read yet, or old</span>
     </div>
   </div>
 </div>
@@ -165,7 +165,7 @@ async function loadHosts() {
     for (const host of groups[groupName]) {
       const tile = element('a', tileClasses(host, data.refresh));
       tile.href = 'hosts/' + encodeURIComponent(host.host);
-      tile.title = tileTitle(host, data.refresh);
+      labelTile(tile, tileTitle(host, data.refresh));
       tile.addEventListener('click', function (event) {
         clickHost(event, host.host);
       });
@@ -188,7 +188,8 @@ async function loadJobs() {
   for (const job of data.jobs.slice(0, 20)) {
     const row = element('tr');
     const started = element('td');
-    const link = element('a', null, new Date(job.started * 1000).toLocaleString());
+    const link = element('a');
+    link.appendChild(timeElement(job.started));
     link.href = 'jobs/' + job.job;
     started.appendChild(link);
     row.appendChild(started);

@@ -199,7 +199,22 @@ def check_user():
     return webui_auth.check_request(ROUTE_LEVELS)
 
 
+@app.after_request
+def cross_origin(response):
+    """Permission headers of the cross-origin reads (bluebanquise_webui_allowed_origins)"""
+    return webui_auth.cross_origin(response)
+
+
 # ─── REST API ───────────────────────────────────────────────────────────────────
+
+def fact(value, label, state, total=None):
+    """One fact of the summary (cluster.facts): a number, its label, its state (None: neutral),
+    and for a share its total."""
+    answer = {'value': value, 'label': label, 'state': state}
+    if total is not None:
+        answer['total'] = total
+    return answer
+
 
 @app.route('/api/summary', methods=['GET'])
 def get_summary():
@@ -230,10 +245,18 @@ def get_summary():
     if state['jobs']:
         texts.append('{} running, {} pending jobs'.format(state['jobs']['running'], state['jobs']['pending']))
     cluster_text = ', '.join(texts)
+    # The same numbers as data, zeros included: the pack cards show them as tiles
+    facts = [fact(counts[contract_state], label, contract_state)
+             for contract_state, label in [('ok', 'ok'), ('maintenance', 'drained'), ('error', 'down'), ('unknown', 'unknown')]]
+    if state['cpus']:
+        facts.append(fact(state['cpus']['allocated'], 'CPUs allocated', None, state['cpus']['total']))
+    if state['jobs']:
+        facts.extend([fact(state['jobs']['running'], 'jobs running', None), fact(state['jobs']['pending'], 'jobs pending', None)])
     # The worker could not read Slurm: the data gets old, and says why
     if state['error'] is not None:
         cluster_state = 'error'
         cluster_text = 'Slurm not read: ' + state['error']
+        facts = []
 
     as_of = state['as_of']
     if as_of is None:
@@ -242,9 +265,11 @@ def get_summary():
         'contract': CONTRACT,
         'pack': 'slurm',
         'version': settings['version'],
+        'collection': settings.get('collection_version'),
+        'bluebanquise': settings.get('bluebanquise_version'),
         'as_of': as_of,
         'refresh': settings['refresh_interval'],
-        'cluster': {'state': cluster_state, 'text': cluster_text},
+        'cluster': {'state': cluster_state, 'text': cluster_text, 'facts': facts},
         'hosts': hosts_contract,
     })
 
@@ -374,6 +399,10 @@ def page(template, **values):
         template,
         pack='slurm',
         version=settings['version'],
+        collection_version=settings.get('collection_version'),
+        compatible_bluebanquise=settings.get('compatible_bluebanquise', ''),
+        webui_clusters=settings.get('clusters') or [],
+        cluster_label=settings.get('cluster_label') or 'This cluster',
         packs=settings['webui_packs'],
         pack_menu=[],
         user=g.user['name'],
@@ -421,7 +450,7 @@ def main():
     app.template_folder = os.path.join(settings['webui_path'], 'templates')
 
     logging.info('bluebanquise-slurm-api starting')
-    webui_auth.start('slurm')
+    webui_auth.start('slurm', settings.get('allowed_origins'))
     logging.info('Listening on %s:%d, under %s', settings['api_bind'], settings['api_port'], settings['url_prefix'])
     serve(app, host=settings['api_bind'], port=settings['api_port'], url_prefix=settings['url_prefix'])
 

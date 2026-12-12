@@ -3,19 +3,22 @@
 webui_demo.py: a local demo of the BlueBanquise WebUI, to evaluate it in a browser. Never on a
 real cluster: the users and passwords below are public.
 
-It runs the four real pack daemons of collections/management (federator, supervision, slurm,
-operation) from this repository, on one address as Apache does on a management host, with demo
+It runs the four real pack daemons of collections/management (federator, supervision, operation,
+slurm) from this repository, on one address as Apache does on a management host, with demo
 data written to a folder: about ten hosts in various states (maintenance, SSH error, BMC error,
 drained and down nodes, events, console logs). No worker or probe daemon runs: jobs asked from the
-pages stay "running".
+pages stay "running". The demo keeps the times its data was read current, as workers do, so pages
+never show it as old data; --frozen writes the data once and never updates it.
 
 Run from the root of the repository, with the packages of tests/requirements.txt:
-  python3 resources/workflow/webui_demo.py [--port 8180] [--bind 127.0.0.1] [--data <folder>]
+  python3 resources/workflow/webui_demo.py [--port 8180] [--bind 127.0.0.1] [--data <folder>] [--frozen]
+                                            [--peer <WebUI URL of another demo>] [--bluebanquise-version X.Y.Z]
 then open http://127.0.0.1:8180/ and log in with one of:
   admin / admin-pw   (admin)
   op    / op-pw      (operator: every page and action)
   view  / view-pw    (viewer: cluster overview and API explorer only)
-Stop it with Ctrl+C. Without --data, the data goes to a temporary folder, removed at exit; with
+Two demos started with --peer pointing at each other show each other as an other cluster (see
+"Several clusters" in the federator README). Stop it with Ctrl+C. Without --data, the data goes to a temporary folder, removed at exit; with
 --data, the folder is kept, and its data is created again at each start.
 """
 
@@ -27,7 +30,9 @@ import shutil
 import signal
 import sys
 import tempfile
+import threading
 import time
+import urllib.parse
 
 # Never leave bytecode in the roles
 sys.dont_write_bytecode = True
@@ -47,8 +52,9 @@ PACKS = [
     ('bluebanquise_slurm', 'bluebanquise-slurm-api', 'slurm'),
     ('bluebanquise_operation', 'bluebanquise-operation-api', 'operation'),
 ]
+# In the recommended order: the overview, then supervision, operation and Slurm
 MENU = [{'name': 'cluster', 'label': 'Cluster overview'}, {'name': 'supervision', 'label': 'Supervision'},
-        {'name': 'slurm', 'label': 'Slurm'}, {'name': 'operation', 'label': 'Operation'}]
+        {'name': 'operation', 'label': 'Operation'}, {'name': 'slurm', 'label': 'Slurm'}]
 USERS = [('admin', 'admin'), ('op', 'operator'), ('view', 'viewer')]
 
 COMPUTE = ['c{:03d}'.format(number) for number in range(1, 9)]
@@ -215,11 +221,116 @@ def supervision_data(data):
     }
 
 
+# ─── keeping the data current ──────────────────────────────────────────────────
+# Pages show data older than three refresh periods as old data (Slurm: 90 s, operation: 180 s,
+# supervision: 90 min). The demo has no worker: it updates the read times itself. Only these
+# timestamps change, in files no demo daemon writes (the daemons write requests, jobs, events,
+# maintenance): states and what users do through the pages are never touched.
+
+REFRESH_SECONDS = 10
+PROBES_REFRESH_SECONDS = 300
+
+
+def write_atomic(path, data):
+    """Temporary file in the same folder, then os.replace(): a page never reads half a file."""
+    tmp_path = os.path.join(os.path.dirname(path), '.{}.demo.tmp'.format(os.path.basename(path)))
+    with open(tmp_path, 'w') as f:
+        yaml.safe_dump(data, f, sort_keys=False)
+    os.replace(tmp_path, path)
+
+
+def read_yaml(path):
+    with open(path, 'r') as f:
+        return yaml.safe_load(f)
+
+
+def refresh_data(folder, now, probes=True):
+    """Set the read times of the demo data to now: Slurm state, power states, and (with probes)
+    the supervision probe passes."""
+    data = Data(folder)
+    data.now = int(now)
+    state_file = os.path.join(folder, 'slurm', 'state.yml')
+    if os.path.exists(state_file):
+        state = read_yaml(state_file)
+        state['as_of'] = data.now
+        write_atomic(state_file, state)
+    power_file = os.path.join(folder, 'operation', 'power.yml')
+    if os.path.exists(power_file):
+        power = read_yaml(power_file)
+        for host in power:
+            power[host]['as_of'] = data.now
+        write_atomic(power_file, power)
+    if probes:
+        hosts_folder = os.path.join(folder, 'supervision', 'hosts')
+        for host in sorted(os.listdir(hosts_folder)) if os.path.isdir(hosts_folder) else []:
+            probes_file = os.path.join(hosts_folder, host, 'probes.yml')
+            if os.path.exists(probes_file):
+                results = read_yaml(probes_file)
+                results['started'] = data.stamp(20)
+                results['finished'] = data.stamp(10)
+                write_atomic(probes_file, results)
+
+
+def keep_current(folder):
+    """Thread: refresh the read times every REFRESH_SECONDS, the probe passes every
+    PROBES_REFRESH_SECONDS."""
+    last_probes = 0
+    while True:
+        time.sleep(REFRESH_SECONDS)
+        now = time.time()
+        probes = now - last_probes >= PROBES_REFRESH_SECONDS
+        try:
+            refresh_data(folder, now, probes)
+        except (OSError, yaml.YAMLError) as error:
+            print('Warning: demo data not refreshed: {}'.format(error))
+            continue
+        if probes:
+            last_probes = now
+
+
+# ─── versions shown in About ────────────────────────────────────────────────────
+# As a deployment writes them in the pack settings: the collection version (galaxy.yml), the range
+# of the role defaults, and a BlueBanquise core version (a demo value: no controller here).
+
+def read_galaxy_version():
+    with open(os.path.join(ROLES, '..', 'galaxy.yml')) as f:
+        return str(yaml.safe_load(f)['version'])
+
+
+def read_compatible_range():
+    with open(os.path.join(ROLES, 'bluebanquise_federator', 'defaults', 'main.yml')) as f:
+        return yaml.safe_load(f)['bluebanquise_federator_compatible_bluebanquise']
+
+
+COLLECTION_VERSION = read_galaxy_version()
+COMPATIBLE_BLUEBANQUISE = read_compatible_range()
+DEMO_BLUEBANQUISE_VERSION = '3.4.1'
+
+
 # ─── the demo application ───────────────────────────────────────────────────────
 
-def build_app(folder):
+def peer_settings(peer):
+    """Settings of every pack of a demo with a peer (--peer <WebUI base URL of another demo>): the
+    peer is an other cluster (overview cards, cluster list of the top bar), and its origin may read
+    the summaries."""
+    if not peer:
+        return {}
+    url = peer if peer.endswith('/') else peer + '/'
+    parts = urllib.parse.urlsplit(url)
+    origin = '{}://{}'.format(parts.scheme, parts.netloc)
+    return {'clusters': [{'name': 'peer', 'label': 'Peer cluster ({})'.format(parts.netloc), 'url': url}], 'allowed_origins': [origin]}
+
+
+def build_app(folder, peer=None, bluebanquise_version=None, cluster_label=None):
     """Write the demo data in folder, and return one WSGI application serving every pack under
-    /webui/<pack>/ (/ and /webui/ open the cluster overview, as the federator Apache snippet does)."""
+    /webui/<pack>/ (/ and /webui/ open the cluster overview, and /webui/logged-out is the
+    logged-out page, as the federator Apache snippet does). peer: the WebUI base URL of another
+    demo, shown as an other cluster and allowed to read the summaries; bluebanquise_version: the
+    BlueBanquise core version this demo reports; cluster_label: this demo's name in the cluster
+    list."""
+    every_pack_extra = peer_settings(peer)
+    if cluster_label:
+        every_pack_extra['cluster_label'] = cluster_label
     data = Data(folder)
     write_users(data)
     pack_data = {
@@ -237,14 +348,27 @@ def build_app(folder):
         hosts, settings = pack_data[role]
         files = os.path.abspath(os.path.join(ROLES, role, 'files'))
         module.settings = dict({'version': 'demo', 'webui_packs': MENU, 'webui_path': os.path.join(files, 'webui'),
-                                'openapi_file': os.path.join(files, 'openapi.yaml')}, **settings)
+                                'openapi_file': os.path.join(files, 'openapi.yaml'),
+                                'collection_version': COLLECTION_VERSION,
+                                'bluebanquise_version': bluebanquise_version or DEMO_BLUEBANQUISE_VERSION,
+                                'compatible_bluebanquise': COMPATIBLE_BLUEBANQUISE}, **settings)
+        module.settings.update(every_pack_extra)
+        module.webui_auth.allowed_origins = module.webui_auth.read_origins(module.settings.get('allowed_origins'))
         module.hosts = hosts
         module.app.template_folder = os.path.join(files, 'webui', 'templates')
         apps['/webui/' + prefix] = module.app
 
+    logged_out = os.path.abspath(os.path.join(ROLES, 'bluebanquise_federator', 'files', 'public', 'logged-out.html'))
+
     def root(environ, start_response):
         if environ.get('PATH_INFO', '/') in ('/', '/webui', '/webui/'):
             return redirect('/webui/cluster/')(environ, start_response)
+        # As the federator Apache snippet: the logged-out page, static, without login
+        if environ.get('PATH_INFO') == '/webui/logged-out':
+            with open(logged_out, 'rb') as f:
+                page = f.read()
+            start_response('200 OK', [('Content-Type', 'text/html; charset=utf-8')])
+            return [page]
         start_response('404 Not Found', [('Content-Type', 'text/plain')])
         return [b'Not found: the WebUI is under /webui/\n']
 
@@ -256,6 +380,13 @@ def main():
     parser.add_argument('--port', type=int, default=8180, help='Port (default 8180)')
     parser.add_argument('--bind', default='127.0.0.1', help='Address to listen on (default 127.0.0.1)')
     parser.add_argument('--data', default=None, help='Folder for the demo data (default: a temporary folder, removed at exit)')
+    parser.add_argument('--frozen', action='store_true',
+                        help='Write the demo data once and never update its read times (pages then show old data)')
+    parser.add_argument('--peer', default=None,
+                        help='WebUI base URL of another demo (http://localhost:8181/webui/): shown as an other cluster, '
+                             'allowed to read the summaries (run the other demo with --peer pointing here)')
+    parser.add_argument('--bluebanquise-version', default=None,
+                        help='BlueBanquise core version this demo reports (default {})'.format(DEMO_BLUEBANQUISE_VERSION))
     args = parser.parse_args()
 
     if not os.path.isdir(ROLES):
@@ -269,10 +400,14 @@ def main():
     if args.data:
         os.makedirs(folder, exist_ok=True)
     try:
-        app = build_app(folder)
+        app = build_app(folder, peer=args.peer, bluebanquise_version=args.bluebanquise_version,
+                        cluster_label='Demo cluster ({}:{})'.format('localhost' if args.bind == '127.0.0.1' else args.bind, args.port) if args.peer else None)
+        if not args.frozen:
+            threading.Thread(target=keep_current, args=(folder,), daemon=True).start()
         print('BlueBanquise WebUI demo: http://{}:{}/'.format('127.0.0.1' if args.bind == '127.0.0.1' else args.bind, args.port))
         print('Users: ' + ', '.join('{} / {}-pw ({})'.format(name, name, role) for name, role in USERS))
-        print('Data: {}{}'.format(folder, '' if args.data else ' (removed at exit)'))
+        print('Data: {}{}{}'.format(folder, '' if args.data else ' (removed at exit)',
+                                    ', frozen' if args.frozen else ', read times kept current'))
         print('Stop with Ctrl+C')
         sys.stdout.flush()
         serve(app, host=args.bind, port=args.port, threads=8)

@@ -117,6 +117,17 @@ async function packRequest(pack, path) {
 }
 
 
+// A summary of another contract than the one this WebUI reads is not understood: it becomes an
+// error naming the contract, so the pack is shown unavailable and left out of the map.
+function understoodSummary(result) {
+  if (result.ok && result.data.contract !== WEBUI_CONTRACT) {
+    return {ok: false, status: result.status, answeredByPack: true,
+            error: 'contract ' + result.data.contract + ' is not known by this WebUI (it reads contract ' + WEBUI_CONTRACT + '): update the WebUI'};
+  }
+  return result;
+}
+
+
 // ─── summaries of packs (federator contract) ────────────────────────────────────
 // as_of is the time of the data, in seconds since 1970, refresh the seconds between two
 // refreshes of the data of its pack. Ages are computed with the clock of the browser.
@@ -143,6 +154,58 @@ function ageText(asOf) {
     return Math.round(seconds / 3600) + ' h ago';
   }
   return Math.round(seconds / 86400) + ' days ago';
+}
+
+
+// ─── times ──────────────────────────────────────────────────────────────────────
+// Every time on the pages is shown the same way: in the browser's local time and language, the
+// time alone when today, with the date otherwise, then its age: "19:02 (8 min ago)". The exact
+// value is in the tooltip and in the datetime attribute of a <time> element.
+// value: seconds since 1970 (number), or an ISO string. An ISO string with an offset
+// (2026-11-05T10:15:00+01:00, supervision) is converted to local time. Without an offset
+// (2026-12-05T10:00:00, Slurm reason times, local time of the management host) it is shown as
+// written, never shifted: JavaScript reads such a string as a local time.
+
+function parseTime(value) {
+  if (typeof value === 'number') {
+    const date = new Date(value * 1000);
+    return {date: date, iso: isNaN(date) ? String(value) : date.toISOString(), noOffset: false};
+  }
+  const text = String(value);
+  return {date: new Date(text), iso: text, noOffset: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(text)};
+}
+
+function timeText(value) {
+  const time = parseTime(value);
+  if (isNaN(time.date)) {
+    return String(value);
+  }
+  const now = new Date(Date.now());
+  const options = {hour: '2-digit', minute: '2-digit'};
+  if (time.date.toDateString() !== now.toDateString()) {
+    options.day = 'numeric';
+    options.month = 'short';
+    if (time.date.getFullYear() !== now.getFullYear()) {
+      options.year = 'numeric';
+    }
+  }
+  const shown = new Intl.DateTimeFormat(undefined, options).format(time.date);
+  // A time ahead of the browser's clock (a Slurm time from a management host in another time
+  // zone): no age rather than a wrong "0 s ago"
+  if (time.date.getTime() > now.getTime() + 60000) {
+    return shown;
+  }
+  return shown + ' (' + ageText(time.date.getTime() / 1000) + ')';
+}
+
+// A <time> element showing timeText(value), built with textContent only (never HTML)
+function timeElement(value) {
+  const time = parseTime(value);
+  const node = document.createElement('time');
+  node.textContent = timeText(value);
+  node.dateTime = time.iso;
+  node.title = time.noOffset ? time.iso + ' (time of the management host)' : time.iso;
+  return node;
 }
 
 
@@ -200,9 +263,19 @@ function saveSetting(name, value) {
 }
 
 
-// ─── dark mode ──────────────────────────────────────────────────────────────────
-// Bulma follows the system theme by default. The moon/sun button forces the other one, saved in
-// the browser, and applied early by a small script in the <head> of webui_base.html.
+// ─── display settings ───────────────────────────────────────────────────────────
+// The Display button of the top bar opens a panel with two settings, saved in the browser and
+// applied early by a small script in the <head> of webui_base.html:
+//   - theme: system (default: Bulma follows the system theme, no data-theme), light or dark
+//     (data-theme on <html>);
+//   - light style: default, or a palette (data-light-style on <html>, set only while the page
+//     is light);
+//   - dark style: default, or a palette (data-dark-style on <html>, set only while the page is
+//     dark, so one CSS block per style serves both forced and system dark);
+//   - state colors: standard (default) or colorblind (data-palette="colorblind" on <html>, read by
+//     bluebanquise-webui.css).
+
+// The theme shown now: the forced one, or the system one
 
 function currentTheme() {
   const forced = document.documentElement.getAttribute('data-theme');
@@ -215,44 +288,501 @@ function currentTheme() {
   return 'light';
 }
 
-function showThemeIcon() {
-  // In dark mode show the sun (switch to light), in light mode the moon (switch to dark)
-  const dark = currentTheme() === 'dark';
-  document.getElementById('icon-sun').classList.toggle('is-hidden', !dark);
-  document.getElementById('icon-moon').classList.toggle('is-hidden', dark);
-}
-
-function switchTheme() {
-  let theme = 'dark';
-  if (currentTheme() === 'dark') {
-    theme = 'light';
+function applyTheme(choice) {
+  if (choice === 'light' || choice === 'dark') {
+    document.documentElement.setAttribute('data-theme', choice);
+  } else {
+    document.documentElement.removeAttribute('data-theme');
   }
-  document.documentElement.setAttribute('data-theme', theme);
-  saveSetting('theme', theme);
-  showThemeIcon();
 }
 
-showThemeIcon();
-document.getElementById('theme-toggle').addEventListener('click', switchTheme);
+const STYLES = {
+  dark: ['default', 'catppuccin-mocha', 'github-dark', 'nord', 'dracula'],
+  light: ['default', 'catppuccin-latte', 'github-light', 'nord-light', 'solarized-light'],
+};
+
+// The saved style of a theme (light or dark), default when none or unknown
+function savedStyle(theme) {
+  const style = savedSetting(theme + '-style');
+  return STYLES[theme].includes(style) ? style : 'default';
+}
+
+// Called whenever the theme, a style or the system theme changes: the style of the theme shown
+// now is set, the other one removed
+function applyStyles() {
+  const shown = currentTheme();
+  for (const theme of ['light', 'dark']) {
+    const style = savedStyle(theme);
+    if (theme === shown && style !== 'default') {
+      document.documentElement.setAttribute('data-' + theme + '-style', style);
+    } else {
+      document.documentElement.removeAttribute('data-' + theme + '-style');
+    }
+  }
+}
+
+function applyPalette(choice) {
+  if (choice === 'colorblind') {
+    document.documentElement.setAttribute('data-palette', 'colorblind');
+  } else {
+    document.documentElement.removeAttribute('data-palette');
+  }
+}
+
+const displaySettings = document.getElementById('display-settings');
+
+// Check the radio buttons of the saved choices
+function showDisplaySettings() {
+  const theme = ['light', 'dark'].includes(savedSetting('theme')) ? savedSetting('theme') : 'system';
+  const palette = savedSetting('palette') === 'colorblind' ? 'colorblind' : 'standard';
+  displaySettings.querySelector('input[name="webui-theme"][value="' + theme + '"]').checked = true;
+  displaySettings.querySelector('input[name="webui-light-style"][value="' + savedStyle('light') + '"]').checked = true;
+  displaySettings.querySelector('input[name="webui-dark-style"][value="' + savedStyle('dark') + '"]').checked = true;
+  displaySettings.querySelector('input[name="webui-palette"][value="' + palette + '"]').checked = true;
+}
+
+// A choice applies at once and is saved
+displaySettings.addEventListener('change', function (event) {
+  if (event.target.name === 'webui-theme') {
+    applyTheme(event.target.value);
+    saveSetting('theme', event.target.value);
+    applyStyles();
+  } else if (event.target.name === 'webui-light-style' || event.target.name === 'webui-dark-style') {
+    saveSetting(event.target.name.replace('webui-', ''), event.target.value);
+    applyStyles();
+  } else if (event.target.name === 'webui-palette') {
+    applyPalette(event.target.value);
+    saveSetting('palette', event.target.value);
+  }
+});
+
+showDisplaySettings();
+applyStyles();
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyStyles);
 
 
-// ─── log out ────────────────────────────────────────────────────────────────────
+// ─── menus of the top bar ───────────────────────────────────────────────────────
+// The Display panel and the user menu are <details>: they open and close natively with the mouse
+// and the keyboard. One is open at a time; a click outside or Escape closes them (focus back on
+// the button).
+
+const popovers = document.querySelectorAll('details.webui-popover');
+for (const popover of popovers) {
+  popover.addEventListener('toggle', function () {
+    if (popover.open) {
+      for (const other of popovers) {
+        if (other !== popover) {
+          other.open = false;
+        }
+      }
+    }
+  });
+}
+document.addEventListener('click', function (event) {
+  for (const popover of popovers) {
+    if (popover.open && !popover.contains(event.target)) {
+      popover.open = false;
+    }
+  }
+});
+document.addEventListener('keydown', function (event) {
+  if (event.key !== 'Escape') {
+    return;
+  }
+  for (const popover of popovers) {
+    if (popover.open) {
+      popover.open = false;
+      popover.querySelector('summary').focus();
+    }
+  }
+});
+
+
+// ─── switch user, log out ───────────────────────────────────────────────────────
 // A browser keeps Basic credentials until it is closed, and has no way to forget them on request.
-// The Log out button replaces them: it sends a request with the reserved user "logout", which the
+// forgetCredentials() replaces them: it sends a request with the reserved user "logout", which the
 // packs accept for this request only (X-BlueBanquise-Logout header), so the browser keeps these
-// credentials instead of the real ones. The next page gets them, refuses them and asks for a
-// user and password. All packs share the same address and realm: this logs out of all of them.
-// XMLHttpRequest is used because it is the only API whose credentials the browsers keep: a fetch()
-// with an Authorization header does not change the credentials the browser remembers.
+// credentials instead of the real ones. All packs share the same address and realm: this logs out
+// of all of them. XMLHttpRequest is used because it is the only API whose credentials the browsers
+// keep: a fetch() with an Authorization header does not change the credentials it remembers.
+//   - Switch user: then reload: the pack refuses "logout" and the browser asks for a login.
+//   - Log out: then open the logged-out page (../logged-out, static, served without login), whose
+//     Log in link goes back to the cluster overview, and to the browser's login window.
 
-function logout() {
+function forgetCredentials(then) {
   const request = new XMLHttpRequest();
   request.open('GET', window.location.origin + SCRIPT_ROOT + '/', true, 'logout', 'logout');
   request.setRequestHeader('X-BlueBanquise-Logout', '1');
-  request.onloadend = function () {
-    window.location.href = './';
-  };
+  request.onloadend = then;
   request.send();
 }
 
-document.getElementById('logout').addEventListener('click', logout);
+function switchUser() {
+  forgetCredentials(function () {
+    window.location.href = './';
+  });
+}
+
+function logOut() {
+  forgetCredentials(function () {
+    window.location.href = new URL('../logged-out', document.baseURI).href;
+  });
+}
+
+document.getElementById('switch-user').addEventListener('click', switchUser);
+document.getElementById('logout').addEventListener('click', logOut);
+
+
+// ─── About ──────────────────────────────────────────────────────────────────────
+// Versions of the WebUI collection, and of every pack of the menu: the federator answers
+// GET api/about, the other packs give their versions in their summary. Compatibility comes from
+// packCompatibility(), in words with a sign, never by color alone.
+
+const aboutDialog = document.getElementById('about');
+const COMPATIBILITY_SIGNS = {compatible: '\u2713 ', warning: '\u26a0 ', incompatible: '\u2715 '};
+const COMPATIBILITY_CLASSES = {compatible: 'has-text-success', warning: 'has-text-warning', incompatible: 'has-text-danger'};
+
+function aboutRow(label, versions, compatibility) {
+  const row = element('tr');
+  row.appendChild(element('td', null, label));
+  for (const value of [versions.version, versions.contract, versions.bluebanquise]) {
+    row.appendChild(element('td', null, value === undefined || value === null ? 'unknown' : String(value)));
+  }
+  row.appendChild(element('td', COMPATIBILITY_CLASSES[compatibility.level], COMPATIBILITY_SIGNS[compatibility.level] + compatibility.text));
+  return row;
+}
+
+// A read of another cluster (cross-origin, with the login the browser holds for it): silent, or
+// asking for the login (login: the Connect button). {ok, status, data}: status 0 when the cluster
+// does not answer, or does not allow this WebUI (the browser does not tell which).
+async function clusterRead(url, login) {
+  let response;
+  try {
+    // The Connect read waits for the user to fill in the browser's login window
+    response = await fetch(url + (login ? '?login=1' : ''), {credentials: 'include', signal: AbortSignal.timeout(login ? 300000 : 10000)});
+  } catch (error) {
+    return {ok: false, status: 0};
+  }
+  let data = null;
+  try {
+    data = await response.json();
+  } catch (error) {
+    data = null;
+  }
+  return {ok: response.ok && data !== null, status: response.status, data: data};
+}
+
+// ─── other clusters: their state in the cluster list ───────────────────────────
+// When the cluster list of the top bar opens, each other cluster is read silently, with the login
+// the browser holds for it (each cluster checks its own users and levels, and lists this WebUI in
+// bluebanquise_webui_allowed_origins): its state, or "not connected" with a Connect button, which
+// makes the reads ask for the login (?login=1): the browser reuses a login it holds for that
+// cluster (opened in another tab), or shows its login window once. Every pack read asks, as a
+// browser sends a login it holds without being asked only below the path where it was asked.
+// Read on opening only: no cross-origin reads on every page load.
+
+// A cluster's state: its most important pack state. Unlike a host, an error of a cluster stands
+// out before its maintenance.
+const CLUSTER_STATES = ['error', 'maintenance', 'unknown', 'ok'];
+
+// {state: the cluster's state or null, notConnected: a read needs a login, text: in words}
+async function readCluster(base, login, range) {
+  const packs = await clusterRead(base + 'cluster/api/packs', login);
+  if (!packs.ok) {
+    const notConnected = packs.status === 401;
+    return {state: null, notConnected: notConnected,
+            text: notConnected ? 'not connected' : (packs.status === 0 ? 'does not answer, or does not allow this WebUI' : 'error ' + packs.status)};
+  }
+  const results = await Promise.all(packs.data.packs.map(function (entry) {
+    return clusterRead(base + entry.name + '/api/summary', login);
+  }));
+  const states = [];
+  let notConnected = false;
+  for (const result of results) {
+    if (result.status === 401) {
+      notConnected = true;
+    } else if (packCompatibility(result.ok ? result.data : null, range).level !== 'incompatible') {
+      states.push(isStale(result.data.as_of, result.data.refresh) ? 'unknown' : result.data.cluster.state);
+    }
+  }
+  const state = CLUSTER_STATES.find(function (candidate) {
+    return states.includes(candidate);
+  }) || null;
+  let text = state || (notConnected ? 'not connected' : 'no pack can be read');
+  if (state && notConnected) {
+    text = state + ', some packs not connected';
+  }
+  return {state: state, notConnected: notConnected, text: text};
+}
+
+async function showClusterState(item, login) {
+  const status = item.querySelector('.webui-cluster-status');
+  const connect = item.querySelector('.webui-cluster-connect');
+  status.dataset.state = 'unknown';
+  status.textContent = login ? 'connecting...' : 'reading...';
+  const answer = await readCluster(item.dataset.url, login, document.body.dataset.compatibleBluebanquise);
+  status.dataset.state = answer.state || 'unknown';
+  status.textContent = answer.text;
+  connect.classList.toggle('is-hidden', !answer.notConnected);
+}
+
+const clusterSwitch = document.getElementById('cluster-switch');
+if (clusterSwitch) {
+  clusterSwitch.addEventListener('toggle', function () {
+    if (clusterSwitch.open) {
+      for (const item of clusterSwitch.querySelectorAll('.webui-cluster-item')) {
+        showClusterState(item, false);
+      }
+    }
+  });
+  for (const item of clusterSwitch.querySelectorAll('.webui-cluster-item')) {
+    item.querySelector('.webui-cluster-connect').addEventListener('click', function () {
+      showClusterState(item, true);
+    });
+  }
+}
+
+
+// The other clusters, under the packs: each one's federator, then its packs. A cluster the user is
+// not connected to is one row, pointing to Connect in the cluster list of the top bar.
+async function aboutClusters(clusters, range) {
+  const rows = [];
+  for (const cluster of clusters) {
+    const packs = await clusterRead(cluster.url + 'cluster/api/packs', false);
+    if (!packs.ok) {
+      const reason = packs.status === 401
+        ? {level: 'warning', text: 'not connected: use Connect in the cluster list'}
+        : {level: 'incompatible', text: packs.status === 0 ? 'does not answer, or does not allow this WebUI' : 'error ' + packs.status};
+      rows.push(aboutRow(cluster.label, {}, reason));
+      continue;
+    }
+    rows.push(aboutRow(cluster.label + ': cluster overview', packs.data, packCompatibility(packs.data, range)));
+    const summaries = await Promise.all(packs.data.packs.map(function (entry) {
+      return clusterRead(cluster.url + entry.name + '/api/summary', false);
+    }));
+    packs.data.packs.forEach(function (entry, index) {
+      const answer = summaries[index];
+      const compatibility = answer.status === 401
+        ? {level: 'warning', text: 'not connected: use Connect in the cluster list'}
+        : packCompatibility(answer.ok ? answer.data : null, range);
+      rows.push(aboutRow(cluster.label + ': ' + entry.label, answer.ok ? answer.data : {}, compatibility));
+    });
+  }
+  return rows;
+}
+
+async function fillAbout() {
+  const range = document.body.dataset.compatibleBluebanquise;
+  document.getElementById('about-collection').textContent = document.body.dataset.collectionVersion || 'unknown';
+  document.getElementById('about-range').textContent = range || '(no range declared)';
+  const table = document.getElementById('about-packs');
+  const loading = element('tr');
+  const cell = element('td', 'has-text-grey', 'Reading the packs...');
+  cell.colSpan = 5;
+  loading.appendChild(cell);
+  table.replaceChildren(loading);
+  const packs = JSON.parse(document.body.dataset.packs || '[]');
+  const answers = await Promise.all(packs.map(function (entry) {
+    return packRequest(entry.name, entry.name === 'cluster' ? 'api/about' : 'api/summary');
+  }));
+  table.replaceChildren();
+  packs.forEach(function (entry, index) {
+    const answer = answers[index];
+    const versions = answer.ok ? answer.data : {};
+    table.appendChild(aboutRow(entry.label, versions, packCompatibility(answer.ok ? answer.data : null, range)));
+  });
+
+  // Other clusters: listed by the federator (GET ../cluster/api/about)
+  const federator = answers[packs.findIndex(function (entry) {
+    return entry.name === 'cluster';
+  })];
+  const clusters = federator && federator.ok && Array.isArray(federator.data.clusters) ? federator.data.clusters : [];
+  const section = document.getElementById('about-clusters-section');
+  section.classList.toggle('is-hidden', clusters.length === 0);
+  if (clusters.length > 0) {
+    const clusterTable = document.getElementById('about-clusters');
+    const reading = element('tr');
+    const readingCell = element('td', 'has-text-grey', 'Reading the clusters...');
+    readingCell.colSpan = 5;
+    reading.appendChild(readingCell);
+    clusterTable.replaceChildren(reading);
+    clusterTable.replaceChildren(...await aboutClusters(clusters, range));
+  }
+}
+
+document.getElementById('about-open').addEventListener('click', function () {
+  document.getElementById('user-menu').open = false;
+  aboutDialog.showModal();
+  fillAbout();
+});
+document.getElementById('about-close').addEventListener('click', function () {
+  aboutDialog.close();
+});
+
+
+// ─── versions and compatibility ─────────────────────────────────────────────────
+// Pure functions (no page access), tested by tests/test_version_compatibility.py in Node.
+// A version is dotted numbers ("3.4.1"; a suffix such as "-rc1" is ignored). A range is clauses
+// joined by commas, each an operator (>=, >, <=, <, ==) and a version: ">=3.0,<4.0". Missing parts
+// count as 0 (3.0 == 3.0.0).
+
+const WEBUI_CONTRACT = 1;
+
+function parseVersion(text) {
+  const match = typeof text === 'string' ? text.trim().match(/^\d+(\.\d+)*/) : null;
+  return match ? match[0].split('.').map(Number) : null;
+}
+
+function compareVersions(a, b) {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const difference = (a[i] || 0) - (b[i] || 0);
+    if (difference !== 0) {
+      return difference < 0 ? -1 : 1;
+    }
+  }
+  return 0;
+}
+
+// true or false, or null when the version or the range cannot be read
+function versionInRange(version, range) {
+  const parsed = parseVersion(version);
+  if (parsed === null || typeof range !== 'string' || range.trim() === '') {
+    return null;
+  }
+  for (const clause of range.split(',')) {
+    const match = clause.trim().match(/^(>=|<=|==|>|<)\s*(\d+(?:\.\d+)*)$/);
+    if (!match) {
+      return null;
+    }
+    const order = compareVersions(parsed, parseVersion(match[2]));
+    const ok = {'>=': order >= 0, '<=': order <= 0, '==': order === 0, '>': order > 0, '<': order < 0}[match[1]];
+    if (!ok) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Compatibility of a pack with this WebUI, from its summary (null: it does not answer) and the
+// declared range: {level: compatible, warning or incompatible, text: the reason in words}. A
+// warning does not stop the pack from being used; incompatible does.
+function packCompatibility(summary, range) {
+  if (summary === null || typeof summary !== 'object') {
+    return {level: 'incompatible', text: 'does not answer'};
+  }
+  if (summary.contract !== WEBUI_CONTRACT) {
+    return {level: 'incompatible', text: 'contract ' + summary.contract + ', this WebUI reads contract ' + WEBUI_CONTRACT};
+  }
+  if (summary.bluebanquise === undefined || summary.bluebanquise === null) {
+    return {level: 'warning', text: 'BlueBanquise version unknown (redeploy the pack to record it)'};
+  }
+  const inRange = versionInRange(summary.bluebanquise, range);
+  if (inRange === null) {
+    return {level: 'warning', text: 'cannot compare BlueBanquise ' + summary.bluebanquise + ' with the range "' + range + '"'};
+  }
+  if (!inRange) {
+    return {level: 'warning', text: 'BlueBanquise ' + summary.bluebanquise + ' is outside ' + range};
+  }
+  return {level: 'compatible', text: 'compatible'};
+}
+
+
+// ─── facts of a pack card ───────────────────────────────────────────────────────
+// A summary text ("8 ok, 2 error, 1 maintenance") as chips, one per fact: split at ", " outside
+// parentheses, so "error (ssh, ssh_check_fs_usage)" stays one fact. A text starting with a label
+// ("failed: ssh, ssh_check_fs_usage") is one list under that label: one fact. plain: one line of
+// text instead (an error message).
+
+function splitFacts(text) {
+  const colon = text.indexOf(': ');
+  const comma = text.indexOf(', ');
+  if (colon !== -1 && (comma === -1 || colon < comma)) {
+    return text.trim() === '' ? [] : [text.trim()];
+  }
+  const facts = [];
+  let depth = 0;
+  let current = '';
+  for (let i = 0; i < text.length; i++) {
+    const character = text[i];
+    depth += character === '(' ? 1 : (character === ')' && depth > 0 ? -1 : 0);
+    if (depth === 0 && character === ',' && text[i + 1] === ' ') {
+      facts.push(current.trim());
+      current = '';
+      i++;
+    } else {
+      current += character;
+    }
+  }
+  if (current.trim() !== '') {
+    facts.push(current.trim());
+  }
+  return facts.filter(function (fact) {
+    return fact !== '';
+  });
+}
+
+function showFacts(container, text, plain) {
+  container.classList.remove('is-tiles');
+  if (!text) {
+    container.replaceChildren();
+  } else if (plain) {
+    container.replaceChildren(element('p', 'webui-facts-plain', text));
+  } else {
+    container.replaceChildren(...splitFacts(text).map(function (fact) {
+      return element('span', 'tag', fact);
+    }));
+  }
+}
+
+
+// The facts a pack gives as data (summary cluster.facts) as tiles: the number large, its label
+// under it, a mark in its state color (none for a neutral fact), a fill bar for a share, the
+// number dimmed when zero. Text only through textContent.
+function factTile(fact) {
+  const tile = element('div', 'webui-fact');
+  tile.dataset.state = fact.state || 'neutral';
+  const share = typeof fact.total === 'number' && fact.total > 0;
+  tile.appendChild(element('span', 'webui-fact-value', share ? fact.value + ' / ' + fact.total : String(fact.value)));
+  tile.appendChild(element('span', 'webui-fact-label', fact.label));
+  if (fact.value === 0) {
+    tile.classList.add('is-zero');
+  }
+  if (share) {
+    tile.classList.add('has-share');
+    const bar = element('span', 'webui-fact-bar');
+    bar.setAttribute('aria-hidden', 'true');
+    const fill = element('span');
+    fill.style.width = Math.min(100, Math.round(fact.value * 100 / fact.total)) + '%';
+    bar.appendChild(fill);
+    tile.appendChild(bar);
+  }
+  return tile;
+}
+
+function showFactTiles(container, facts) {
+  container.classList.add('is-tiles');
+  container.replaceChildren(...facts.map(factTile));
+}
+
+
+// ─── map squares ────────────────────────────────────────────────────────────────
+// The text of a host square (host name and states) as its tooltip and as its name for screen
+// readers. A square without a link (viewers) is announced as an image with that name.
+
+function labelTile(tile, text) {
+  tile.title = text;
+  tile.setAttribute('aria-label', text);
+  if (tile.tagName !== 'A') {
+    tile.setAttribute('role', 'img');
+  }
+}
+
+
+// ─── menu on phones ─────────────────────────────────────────────────────────────
+// Under 769 pixels the menu is one row that scrolls sideways (bluebanquise-webui.css): with many
+// packs the current one may be off screen. Show it, without moving the page.
+
+const currentPack = document.querySelector('.webui-menu a.is-active');
+if (currentPack && window.matchMedia('(max-width: 768px)').matches) {
+  currentPack.scrollIntoView({inline: 'nearest', block: 'nearest'});
+}

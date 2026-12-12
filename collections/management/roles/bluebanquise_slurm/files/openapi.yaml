@@ -55,6 +55,14 @@ paths:
       description: >-
         State of the cluster and of every Slurm node. The cluster state is the worst node state,
         or error when the worker could not read Slurm (the text then says why).
+      parameters:
+        - name: login
+          in: query
+          required: false
+          description: >-
+            1 to get the login challenge on a cross-origin read without login (the Connect button of
+            another cluster's overview, see bluebanquise_webui_allowed_origins).
+          schema: {type: string, enum: ['1']}
       responses:
         '200':
           description: Cluster and nodes.
@@ -280,6 +288,19 @@ components:
         contract: {type: integer, description: Version of the federator contract., examples: [1]}
         pack: {type: string, examples: [supervision]}
         version: {type: string, description: Version of the pack., examples: [1.1.0]}
+        collection:
+          type: [string, 'null']
+          description: >-
+            Version of the WebUI collection (bluebanquise.management) the pack was deployed from.
+            Absent from packs deployed before it was added.
+          examples: [0.1.0]
+        bluebanquise:
+          type: [string, 'null']
+          description: >-
+            Version of the BlueBanquise core collection (bluebanquise.infrastructure) found on the
+            Ansible controller when the pack was deployed, null when it could not be read. Absent
+            from packs deployed before it was added.
+          examples: [3.4.1]
         as_of: {type: integer, description: Time of the data, in seconds since 1970.}
         refresh: {type: integer, description: Seconds between two refreshes of the data.}
         cluster:
@@ -288,6 +309,23 @@ components:
           properties:
             state: {type: string, enum: [ok, error, unknown, maintenance]}
             text: {type: string, examples: [510 ok, 2 error]}
+            facts:
+              type: array
+              description: >-
+                The numbers of the text as data, for the pack cards: the state counts (zeros
+                included), and neutral facts such as CPUs or jobs. Empty when the pack has no data.
+                Absent from packs older than this field.
+              items:
+                type: object
+                required: [value, label, state]
+                properties:
+                  value: {type: integer, examples: [2]}
+                  label: {type: string, examples: [drained]}
+                  state:
+                    type: [string, 'null']
+                    enum: [ok, error, unknown, maintenance, null]
+                    description: The state the number counts, null for a neutral fact.
+                  total: {type: integer, description: 'For a share: value out of total.', examples: [472]}
         hosts:
           type: object
           description: Every host of the pack, by name.

@@ -8,7 +8,283 @@
  * bluebanquise-webui.css: only what Bulma does not provide, shared by every WebUI pack.
  */
 
-/* ─── layout: left menu, page on the right ───────────────────────────────────── */
+/* ─── layout: top bar, left menu, page on the right ──────────────────────────── */
+
+/* Height of the top bar: the menu and the notifications are placed below it */
+:root {
+  --webui-topbar-height: 3.25rem;
+}
+
+/* Top bar, whole width, always visible: BlueBanquise on the left, the session on the right. It never
+   wraps. Only the brand shrinks (ellipsis): the session keeps its width, with the user name
+   limited to 12rem (6rem on a phone) and cut with an ellipsis beyond, so the session always fits,
+   even at 390px. */
+.webui-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--webui-topbar-height);
+  padding: 0 1rem;
+  background-color: var(--bulma-scheme-main-bis);
+  border-bottom: 1px solid var(--bulma-border-weak);
+}
+
+.webui-brand {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+
+/* The iceberg keeps its size: only the text is cut */
+.webui-logo {
+  flex: 0 0 auto;
+  width: 1.75rem;
+  height: 1.75rem;
+}
+
+.webui-brand-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Official wordmark colors: "Blue" the logo blue in both themes, "Banquise" grey (#565656 on the
+   light logo, #969696 on the dark one). The text is large and bold (1.25rem, 700): WCAG asks 3:1
+   for it, which the logo blue gets on both top bar backgrounds. */
+.webui-brand-blue {
+  color: #108bde;
+}
+
+.webui-brand-grey {
+  color: #565656;
+}
+
+[data-theme="dark"] .webui-brand-grey {
+  color: #969696;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .webui-brand-grey {
+    color: #969696;
+  }
+}
+
+.webui-session {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* Menus of the top bar (Display settings, user menu): a button opening a small panel under the
+   top bar, right-aligned so that it stays inside the window on a phone */
+.webui-popover {
+  position: relative;
+}
+
+.webui-popover > summary {
+  list-style: none;
+}
+
+.webui-popover > summary::-webkit-details-marker {
+  display: none;
+}
+
+.webui-popover-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 40;
+  width: 13rem;
+  margin: 0;
+  padding: 1rem;
+}
+
+.webui-settings fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.webui-settings fieldset + fieldset {
+  margin-top: 0.75rem;
+}
+
+.webui-settings legend {
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.webui-settings .radio {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.25rem 0;
+}
+
+/* About dialog (user menu): a native modal <dialog>, with the theme's colors */
+.webui-about {
+  width: calc(100% - 2rem);
+  max-width: 48rem;
+  padding: 1.5rem;
+  border: 1px solid var(--bulma-border-weak);
+  border-radius: var(--bulma-radius-large);
+  background-color: var(--bulma-scheme-main);
+  color: var(--bulma-text);
+}
+
+.webui-about::backdrop {
+  background-color: rgba(10, 10, 10, 0.6);
+}
+
+.webui-about-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.webui-about .table {
+  background-color: transparent;
+}
+
+/* Cluster list (other clusters declared): the button shows this cluster's name, the panel links
+   to every cluster's overview, this one marked as the current one */
+.webui-cluster-switch > summary {
+  gap: 0.4rem;
+}
+
+.webui-cluster-name {
+  max-width: 10rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.webui-cluster-switch .webui-popover-panel {
+  width: 18rem;
+}
+
+/* Another cluster: its link, its state (dot and word, read when the list opens), Connect */
+.webui-cluster-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 0.5rem;
+}
+
+.webui-cluster-item .webui-cluster-connect {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.webui-cluster-status {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.5rem 0.35rem;
+  font-size: 0.75rem;
+  color: var(--bulma-text-weak);
+}
+
+.webui-cluster-status:empty {
+  display: none;
+}
+
+.webui-cluster-status::before {
+  content: "";
+  flex: 0 0 auto;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background-color: var(--webui-state-unknown);
+}
+
+.webui-cluster-status[data-state="ok"]::before {
+  background-color: var(--webui-state-ok);
+}
+
+.webui-cluster-status[data-state="error"]::before {
+  background-color: var(--webui-state-error);
+}
+
+.webui-cluster-status[data-state="maintenance"]::before {
+  background-color: var(--webui-state-maintenance);
+}
+
+.webui-cluster-list a {
+  display: block;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--bulma-radius);
+  color: var(--bulma-text);
+  overflow-wrap: anywhere;
+}
+
+.webui-cluster-list a:hover,
+.webui-cluster-list a:focus-visible {
+  background-color: var(--bulma-background);
+  color: var(--bulma-text-strong);
+}
+
+.webui-cluster-list a.is-current {
+  font-weight: 600;
+  color: var(--bulma-text-strong);
+}
+
+/* User menu: the button shows the user and level; the panel the session actions and About */
+.webui-user-menu > summary {
+  gap: 0.4rem;
+}
+
+.webui-user-menu .webui-popover-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 12rem;
+}
+
+.webui-user-menu-name {
+  overflow-wrap: anywhere;
+}
+
+.webui-user {
+  max-width: 12rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+@media screen and (max-width: 480px) {
+  .webui-user {
+    max-width: 6rem;
+  }
+
+  /* The level stays in the panel; the cluster button shows its icon only (the name stays in its
+     accessible name and in the list) */
+  .webui-user-level,
+  .webui-cluster-name {
+    display: none;
+  }
+
+  /* Panels of the top-bar menus: under the top bar, at the right edge of the window, whatever
+     their button's place, so they never leave the window */
+  .webui-popover-panel {
+    position: fixed;
+    top: calc(var(--webui-topbar-height) + 0.25rem);
+    right: 0.5rem;
+    max-width: calc(100vw - 1rem);
+  }
+}
 
 .webui-menu {
   background-color: var(--bulma-scheme-main-bis);
@@ -20,11 +296,387 @@
 @media screen and (min-width: 769px) {
   .webui-menu {
     width: 14rem;
-    height: 100vh;
+    height: calc(100vh - var(--webui-topbar-height));
     position: sticky;
-    top: 0;
+    top: var(--webui-topbar-height);
     overflow-y: auto;
   }
+}
+
+/* Phones and narrow windows: the menu is one row above the page, which scrolls sideways when the
+   packs do not fit (bluebanquise-webui.js scrolls the current pack into view). A pack's own pages
+   follow it on the same row. The "Packs" label and the version line are hidden: nothing else is,
+   and nothing is behind a tap. */
+@media screen and (max-width: 768px) {
+  .webui-menu {
+    border-right: none;
+    border-bottom: 1px solid var(--bulma-border-weak);
+  }
+
+  .webui-menu .menu {
+    padding: 0.5rem 0.75rem !important;
+  }
+
+  .webui-menu .menu-label,
+  .webui-menu .webui-version {
+    display: none;
+  }
+
+  .webui-menu .menu-list {
+    display: flex;
+    gap: 0.25rem;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  .webui-menu .menu-list li {
+    display: flex;
+    flex: 0 0 auto;
+  }
+
+  .webui-menu .menu-list li ul {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0 0 0 0.25rem;
+    padding-left: 0.25rem;
+  }
+}
+
+/* ─── readable helper texts, every theme and dark style ──────────────────────────── */
+/* Bulma's grey and colored text helpers have fixed colors, made for a white page: on a dark page,
+   or for the colored count numbers on white, they fall under WCAG AA. Grey texts and the menu
+   label use the theme's weak text color, with a lightness that reaches 4.5:1 on the page and menu
+   backgrounds; colored texts use Bulma's "on scheme" colors, made for text on the page. A dark
+   style may set its own --bulma-text-weak-l. */
+:root {
+  --bulma-text-weak-l: 45%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bulma-text-weak-l: 62%;
+  }
+}
+
+[data-theme="dark"] {
+  --bulma-text-weak-l: 62%;
+}
+
+.has-text-grey,
+.menu-label {
+  color: var(--bulma-text-weak) !important;
+}
+
+.has-text-success {
+  color: var(--bulma-success-on-scheme) !important;
+}
+
+.has-text-danger {
+  color: var(--bulma-danger-on-scheme) !important;
+}
+
+.has-text-link {
+  color: var(--bulma-link-on-scheme) !important;
+}
+
+.has-text-warning {
+  color: var(--bulma-warning-on-scheme) !important;
+}
+
+.has-text-info {
+  color: var(--bulma-info-on-scheme) !important;
+}
+
+/* ─── dark styles ───────────────────────────────────────────────────────────────── */
+/* Chosen in the Display panel. bluebanquise-webui.js sets data-dark-style on <html> only while the
+   page is dark, so each block serves both forced and system dark. A style sets Bulma's dark theme
+   variables: background hue and saturation with the lightness of the palette's base, mantle and
+   surface colors; text hue, saturation and lightnesses; accent hues and saturations (Bulma keeps
+   its accent lightnesses, so the button texts it computed stay readable). Every text of the pages
+   and of the API explorer is measured at WCAG AA in each style. The host state colors do not
+   change. Selectors start with :root so a style's own weak text lightness wins over the common
+   dark rule above. Accent backgrounds carrying white text (links: active menu item, buttons,
+   tags) get a lower lightness where the palette color is too light for white text (measured
+   4.9:1, margin for hover); inline code gets a lighter red where needed. Palettes, MIT licensed, only their color values are used: Catppuccin
+   (github.com/catppuccin/catppuccin), GitHub Primer (github.com/primer/primitives), Nord
+   (github.com/nordtheme/nord), Dracula (github.com/dracula/dracula-theme). */
+
+:root[data-dark-style="catppuccin-mocha"] {
+  --bulma-scheme-h: 240;
+  --bulma-scheme-s: 21%;
+  --bulma-scheme-main-l: 15%;
+  --bulma-scheme-main-bis-l: 12%;
+  --bulma-scheme-main-ter-l: 18%;
+  --bulma-background-l: 23%;
+  --bulma-border-weak-l: 23%;
+  --bulma-border-l: 31%;
+  --bulma-text-h: 226deg;
+  --bulma-text-s: 45%;
+  --bulma-text-l: 85%;
+  --bulma-text-strong-l: 92%;
+  --bulma-text-weak-l: 70%;
+  --bulma-link-h: 217deg;
+  --bulma-link-s: 92%;
+  --bulma-link-l: 49%;
+  --bulma-primary-h: 267deg;
+  --bulma-primary-s: 84%;
+  --bulma-info-h: 189deg;
+  --bulma-info-s: 71%;
+  --bulma-success-h: 115deg;
+  --bulma-success-s: 54%;
+  --bulma-warning-h: 41deg;
+  --bulma-warning-s: 86%;
+  --bulma-danger-h: 343deg;
+  --bulma-danger-s: 81%;
+}
+
+:root[data-dark-style="github-dark"] {
+  --bulma-scheme-h: 215;
+  --bulma-scheme-s: 21%;
+  --bulma-scheme-main-l: 7%;
+  --bulma-scheme-main-bis-l: 11%;
+  --bulma-scheme-main-ter-l: 13%;
+  --bulma-background-l: 15%;
+  --bulma-border-weak-l: 15%;
+  --bulma-border-l: 21%;
+  --bulma-text-h: 208deg;
+  --bulma-text-s: 35%;
+  --bulma-text-l: 85%;
+  --bulma-text-strong-l: 93%;
+  --bulma-text-weak-l: 62%;
+  --bulma-link-h: 214deg;
+  --bulma-link-s: 93%;
+  --bulma-link-l: 46%;
+  --bulma-primary-h: 214deg;
+  --bulma-primary-s: 93%;
+  --bulma-info-h: 214deg;
+  --bulma-info-s: 93%;
+  --bulma-success-h: 128deg;
+  --bulma-success-s: 49%;
+  --bulma-warning-h: 41deg;
+  --bulma-warning-s: 72%;
+  --bulma-danger-h: 3deg;
+  --bulma-danger-s: 93%;
+}
+
+:root[data-dark-style="nord"] {
+  --bulma-scheme-h: 220;
+  --bulma-scheme-s: 16%;
+  --bulma-scheme-main-l: 22%;
+  --bulma-scheme-main-bis-l: 19%;
+  --bulma-scheme-main-ter-l: 25%;
+  --bulma-background-l: 28%;
+  --bulma-border-weak-l: 28%;
+  --bulma-border-l: 36%;
+  --bulma-text-h: 219deg;
+  --bulma-text-s: 28%;
+  --bulma-text-l: 85%;
+  --bulma-text-strong-l: 94%;
+  --bulma-text-weak-l: 70%;
+  --bulma-link-h: 213deg;
+  --bulma-link-s: 32%;
+  --bulma-link-l: 45%;
+  --bulma-primary-h: 213deg;
+  --bulma-primary-s: 32%;
+  --bulma-info-h: 193deg;
+  --bulma-info-s: 43%;
+  --bulma-success-h: 92deg;
+  --bulma-success-s: 28%;
+  --bulma-warning-h: 40deg;
+  --bulma-warning-s: 71%;
+  --bulma-danger-h: 354deg;
+  --bulma-danger-s: 42%;
+  --bulma-danger-on-scheme-l: 77%;
+}
+
+:root[data-dark-style="dracula"] {
+  --bulma-scheme-h: 231;
+  --bulma-scheme-s: 15%;
+  --bulma-scheme-main-l: 18%;
+  --bulma-scheme-main-bis-l: 15%;
+  --bulma-scheme-main-ter-l: 21%;
+  --bulma-background-l: 24%;
+  --bulma-border-weak-l: 24%;
+  --bulma-border-l: 31%;
+  --bulma-text-h: 60deg;
+  --bulma-text-s: 30%;
+  --bulma-text-l: 88%;
+  --bulma-text-strong-l: 96%;
+  --bulma-text-weak-l: 72%;
+  --bulma-link-h: 265deg;
+  --bulma-link-s: 89%;
+  --bulma-link-l: 59%;
+  --bulma-primary-h: 326deg;
+  --bulma-primary-s: 100%;
+  --bulma-info-h: 191deg;
+  --bulma-info-s: 97%;
+  --bulma-success-h: 135deg;
+  --bulma-success-s: 94%;
+  --bulma-warning-h: 65deg;
+  --bulma-warning-s: 92%;
+  --bulma-danger-h: 0deg;
+  --bulma-danger-s: 100%;
+  --bulma-danger-on-scheme-l: 76%;
+}
+
+/* ─── light styles ──────────────────────────────────────────────────────────────── */
+/* Chosen in the Display panel; bluebanquise-webui.js sets data-light-style on <html> only while the
+   page is light. The same variables as the dark styles: the palette's backgrounds (one saturation
+   for every level, as Bulma has), text and accent hues; the link lightness lowered where white text
+   sits on it (4.9:1), and the link text lightness on the page (4.7:1). Every text of the pages and
+   of the API explorer is measured at WCAG AA in each style. Adjusted from the originals:
+   Solarized's body text is its darker base01 tone (base00 is 4.1:1 on base3), and its background
+   saturation 60% (87% made the second background bright yellow). Palettes, MIT licensed, only
+   their color values are used: Catppuccin Latte, GitHub Primer light, Nord Snow Storm, Solarized
+   (github.com/altercation/solarized). */
+
+:root[data-light-style="catppuccin-latte"] {
+  --bulma-scheme-h: 220;
+  --bulma-scheme-s: 23%;
+  --bulma-scheme-main-l: 95%;
+  --bulma-scheme-main-bis-l: 92%;
+  --bulma-scheme-main-ter-l: 89%;
+  --bulma-background-l: 89%;
+  --bulma-border-weak-l: 86%;
+  --bulma-border-l: 79%;
+  --bulma-text-h: 234deg;
+  --bulma-text-s: 16%;
+  --bulma-text-l: 35%;
+  --bulma-text-strong-l: 25%;
+  --bulma-text-title-l: 20%;
+  --bulma-text-weak-l: 45%;
+  --bulma-link-h: 220deg;
+  --bulma-link-s: 91%;
+  --bulma-link-l: 52%;
+  --bulma-link-on-scheme-l: 49%;
+  --bulma-primary-h: 266deg;
+  --bulma-primary-s: 85%;
+  --bulma-info-h: 197deg;
+  --bulma-info-s: 97%;
+  --bulma-success-h: 109deg;
+  --bulma-success-s: 58%;
+  --bulma-warning-h: 35deg;
+  --bulma-warning-s: 77%;
+  --bulma-danger-h: 347deg;
+  --bulma-danger-s: 87%;
+}
+
+:root[data-light-style="github-light"] {
+  --bulma-scheme-h: 210;
+  --bulma-scheme-s: 29%;
+  --bulma-scheme-main-l: 100%;
+  --bulma-scheme-main-bis-l: 97%;
+  --bulma-scheme-main-ter-l: 95%;
+  --bulma-background-l: 95%;
+  --bulma-border-weak-l: 88%;
+  --bulma-border-l: 84%;
+  --bulma-text-h: 213deg;
+  --bulma-text-s: 13%;
+  --bulma-text-l: 20%;
+  --bulma-text-strong-l: 14%;
+  --bulma-text-title-l: 12%;
+  --bulma-text-weak-l: 44%;
+  --bulma-link-h: 212deg;
+  --bulma-link-s: 92%;
+  --bulma-link-l: 44%;
+  --bulma-link-on-scheme-l: 44%;
+  --bulma-primary-h: 212deg;
+  --bulma-primary-s: 92%;
+  --bulma-info-h: 212deg;
+  --bulma-info-s: 92%;
+  --bulma-success-h: 137deg;
+  --bulma-success-s: 66%;
+  --bulma-warning-h: 40deg;
+  --bulma-warning-s: 100%;
+  --bulma-danger-h: 356deg;
+  --bulma-danger-s: 71%;
+}
+
+:root[data-light-style="nord-light"] {
+  --bulma-scheme-h: 218;
+  --bulma-scheme-s: 27%;
+  --bulma-scheme-main-l: 94%;
+  --bulma-scheme-main-bis-l: 92%;
+  --bulma-scheme-main-ter-l: 90%;
+  --bulma-background-l: 88%;
+  --bulma-border-weak-l: 86%;
+  --bulma-border-l: 78%;
+  --bulma-text-h: 220deg;
+  --bulma-text-s: 16%;
+  --bulma-text-l: 24%;
+  --bulma-text-strong-l: 18%;
+  --bulma-text-title-l: 15%;
+  --bulma-text-weak-l: 42%;
+  --bulma-link-h: 213deg;
+  --bulma-link-s: 32%;
+  --bulma-link-l: 45%;
+  --bulma-link-on-scheme-l: 42%;
+  --bulma-primary-h: 213deg;
+  --bulma-primary-s: 32%;
+  --bulma-info-h: 193deg;
+  --bulma-info-s: 43%;
+  --bulma-success-h: 92deg;
+  --bulma-success-s: 28%;
+  --bulma-warning-h: 40deg;
+  --bulma-warning-s: 71%;
+  --bulma-danger-h: 354deg;
+  --bulma-danger-s: 42%;
+}
+
+:root[data-light-style="solarized-light"] {
+  --bulma-scheme-h: 44;
+  --bulma-scheme-s: 60%;
+  --bulma-scheme-main-l: 94%;
+  --bulma-scheme-main-bis-l: 88%;
+  --bulma-scheme-main-ter-l: 86%;
+  --bulma-background-l: 86%;
+  --bulma-border-weak-l: 84%;
+  --bulma-border-l: 75%;
+  --bulma-text-h: 194deg;
+  --bulma-text-s: 14%;
+  --bulma-text-l: 38%;
+  --bulma-text-strong-l: 22%;
+  --bulma-text-title-l: 15%;
+  --bulma-text-weak-l: 39%;
+  --bulma-link-h: 205deg;
+  --bulma-link-s: 69%;
+  --bulma-link-l: 40%;
+  --bulma-link-on-scheme-l: 38%;
+  --bulma-primary-h: 237deg;
+  --bulma-primary-s: 43%;
+  --bulma-info-h: 175deg;
+  --bulma-info-s: 59%;
+  --bulma-success-h: 68deg;
+  --bulma-success-s: 100%;
+  --bulma-warning-h: 45deg;
+  --bulma-warning-s: 100%;
+  --bulma-danger-h: 1deg;
+  --bulma-danger-s: 71%;
+}
+
+/* Light styles, measured fixes: the logo blue of the wordmark one shade darker on their tinted top
+   bars (3.2:1, large text); Swagger UI on a white sheet, as its light colors are made for white;
+   Solarized's menu items and tags in the body text's blue-grey (Bulma gives them the background's
+   hue and saturation, a brown at 3.2:1 on Solarized's cream), tag text darker (4.3:1 at 38%). */
+:root[data-light-style] .webui-brand-blue {
+  color: #0f85d4;
+}
+
+:root[data-light-style] #swagger-ui {
+  padding: 0 1rem 1rem;
+  border-radius: var(--bulma-radius-large);
+  background-color: #ffffff;
+}
+
+/* :where(): the specificity of Bulma's own .menu and .tag, so colored tags (.tag.is-success...)
+   keep their colors */
+:where(:root[data-light-style="solarized-light"]) .menu,
+:where(:root[data-light-style="solarized-light"]) .tag {
+  --bulma-menu-item-h: 194deg;
+  --bulma-menu-item-s: 14%;
+  --bulma-tag-h: 194deg;
+  --bulma-tag-s: 14%;
+  --bulma-tag-color-l: 32%;
 }
 
 /* The page column may shrink below the width of its content (a flex item does not by default):
@@ -33,41 +685,243 @@
   min-width: 0;
 }
 
-/* Notifications of apiRequest(), top right corner, above the page */
+/* Notifications of apiRequest(), top right corner below the top bar, above the page: they never
+   cover the session controls */
 #notifications {
   position: fixed;
-  top: 1rem;
+  top: calc(var(--webui-topbar-height) + 1rem);
   right: 1rem;
   z-index: 100;
   width: 24rem;
   max-width: calc(100% - 2rem);
 }
 
+/* ─── theme-aware soft notifications ─────────────────────────────────────────── */
+/* Bulma 1.0.4 has is-soft for buttons only. The same rule for notifications: a light background in
+   light mode (the 90% of is-light, so it looks the same), a dark one with light text in dark mode
+   (--bulma-soft-l and --bulma-soft-invert-l follow the theme). Use "notification is-danger is-soft",
+   never is-light, which stays light on a dark page. */
+.notification.is-soft {
+  --bulma-notification-background-l: var(--bulma-soft-l);
+  --bulma-notification-color-l: var(--bulma-soft-invert-l);
+}
+
+/* ─── toolbars: filters and legends above a map ─────────────────────────────────── */
+/* A wrapping row instead of Bulma's level, whose items never wrap and overflow on a phone. Groups
+   go left and right on wide screens, one under the other when they do not fit. A legend entry
+   (square and its words) never breaks; entries wrap as a whole. */
+.webui-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.webui-toolbar.mb-2 {
+  margin-bottom: 0.5rem;
+}
+
+.webui-toolbar-group,
+.webui-toolbar-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+.webui-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+/* ─── count cards ─────────────────────────────────────────────────────────────── */
+/* Two cards per row on a phone (is-half-mobile): the numbers ("240 / 472") are smaller and stay on
+   one line. */
+@media screen and (max-width: 768px) {
+  .webui-count .title {
+    font-size: 1.5rem;
+    white-space: nowrap;
+  }
+}
+
+/* ─── disruptive actions: red outline, readable in both themes ──────────────────── */
+/* Off, Reset, Drain are "button is-danger is-outlined". Bulma draws the outline and its text with
+   the danger color (70% lightness): 2.8:1 on a light page. --bulma-danger-on-scheme-l is Bulma's
+   lightness for red text on the page background (40% light, 70% dark): at least 4.5:1 in both
+   themes. Bulma 1.0.4 does not fill an outlined button on hover: a light red tint shows it, and
+   the text stays readable on it. */
+.button.is-danger.is-outlined {
+  border-color: hsl(var(--bulma-danger-h), var(--bulma-danger-s), var(--bulma-danger-on-scheme-l));
+  color: hsl(var(--bulma-danger-h), var(--bulma-danger-s), var(--bulma-danger-on-scheme-l));
+}
+
+.button.is-danger.is-outlined:hover,
+.button.is-danger.is-outlined:focus-visible,
+.button.is-danger.is-outlined:active {
+  background-color: hsla(var(--bulma-danger-h), var(--bulma-danger-s), var(--bulma-danger-l), 0.12);
+}
+
+/* ─── API explorer (Swagger UI) ──────────────────────────────────────────────────── */
+/* The version badges next to the API title ("1.0.0", "OAS 3.1") hold their text in a <pre>, to
+   which Bulma gives a light background: white text on light grey in light mode, and the badge
+   colors hidden in dark mode. The <pre> is made transparent, and the badges use darker shades of
+   Swagger's grey and green, so the white text is at least 4.5:1 (5.8:1 and 5.6:1). */
+#swagger-ui .info .title small {
+  background-color: #5f6672;
+}
+
+#swagger-ui .info .title small.version-stamp {
+  background-color: #4a7300;
+}
+
+#swagger-ui .info .title small pre {
+  background-color: transparent;
+  color: #ffffff;
+}
+
+/* Dark mode: bluebanquise-api-docs.js turns on Swagger UI's own dark theme (class dark-mode on
+   <html>), which would paint the whole page #1c2022. The page keeps the WebUI background (:root
+   beats Swagger's "html" selector), and the explorer is transparent on it. */
+:root.dark-mode {
+  background-color: var(--bulma-scheme-main);
+}
+
+html.dark-mode #swagger-ui .swagger-ui {
+  background-color: transparent;
+}
+
+/* Texts of Swagger UI still under WCAG AA (4.5:1), each measured on its own background: the
+   nearest shade of Swagger UI's color that reaches 4.6:1. Light mode: darker shades, only outside
+   the dark theme, which has its own colors there. */
+html:not(.dark-mode) #swagger-ui .opblock.opblock-get .opblock-summary-method {
+  background: #0172e3;
+}
+
+html:not(.dark-mode) #swagger-ui .opblock.opblock-post .opblock-summary-method {
+  background: #258559;
+}
+
+html:not(.dark-mode) #swagger-ui .opblock.opblock-delete .opblock-summary-method {
+  background: #eb0707;
+}
+
+html:not(.dark-mode) #swagger-ui .opblock.opblock-put .opblock-summary-method {
+  background: #ad6103;
+}
+
+html:not(.dark-mode) #swagger-ui .opblock.opblock-patch .opblock-summary-method {
+  background: #15836a;
+}
+
+html:not(.dark-mode) #swagger-ui .btn.execute {
+  background-color: #2274d4;
+  border-color: #2274d4;
+}
+
+html:not(.dark-mode) #swagger-ui .btn.authorize,
+html:not(.dark-mode) #swagger-ui .btn.authorize svg {
+  border-color: #258559;
+  color: #258559;
+}
+
+html:not(.dark-mode) #swagger-ui .btn.cancel {
+  border-color: #da0000;
+  color: #da0000;
+}
+
+html:not(.dark-mode) #swagger-ui .parameter__in,
+html:not(.dark-mode) #swagger-ui .parameter__extension {
+  color: #6c6c6c;
+}
+
+html:not(.dark-mode) #swagger-ui .parameter__name.required span,
+html:not(.dark-mode) #swagger-ui .parameter__name.required::after {
+  color: #d90000;
+}
+
+html:not(.dark-mode) #swagger-ui .info a {
+  color: #2274d4;
+}
+
+/* Dark mode: lighter shades */
+html.dark-mode #swagger-ui .opblock .opblock-section-header .try-out__btn.cancel {
+  border-color: #ff6c6c;
+  color: #ff6c6c;
+}
+
+html.dark-mode #swagger-ui .header-col {
+  color: #e4e6e6;
+}
+
+/* Numbers of the JSON examples: the syntax highlighter colors them rgb(211, 99, 99) in an inline
+   style, 3.5:1 on its dark code background in both themes */
+#swagger-ui .microlight span[style*="211, 99, 99"] {
+  color: #dd8585 !important;
+}
+
 /* ─── host states, same colors in every pack ─────────────────────────────────── */
+/* Two palettes, chosen in the Display panel (data-palette on <html>). Each state has a color and a
+   text color for the rows of host lists (at least 4.5:1 on the color).
+   Standard: the Bulma success, danger and link colors. Colour-blind safe: measured with simulated
+   protanopia, deuteranopia and tritanopia (Machado 2009), every pair of states stays at least 35
+   apart (CIE delta E; the standard palette gets down to 15, ok against unknown), and every color
+   is at least 3:1 against the cards in light and dark mode. Error squares are also hatched. */
+
+:root {
+  --webui-state-ok: hsl(153, 53%, 53%);
+  --webui-state-error: hsl(348, 86%, 61%);
+  --webui-state-maintenance: hsl(229, 53%, 53%);
+  --webui-state-unknown: hsl(0, 0%, 71%);
+  --webui-state-ok-text: #14161a;
+  --webui-state-error-text: #14161a;
+  --webui-state-maintenance-text: #ffffff;
+  --webui-state-unknown-text: #14161a;
+}
+
+[data-palette="colorblind"] {
+  --webui-state-ok: #0a9bc7;
+  --webui-state-error: #ff5805;
+  --webui-state-maintenance: #b300ff;
+  --webui-state-unknown: #636363;
+  --webui-state-ok-text: #14161a;
+  --webui-state-error-text: #14161a;
+  --webui-state-maintenance-text: #ffffff;
+  --webui-state-unknown-text: #ffffff;
+}
+
+[data-palette="colorblind"] .tile-host.state-error {
+  background-image: repeating-linear-gradient(45deg, rgba(20, 22, 26, 0.55) 0 2px, transparent 2px 6px);
+}
 
 .state-ok {
-  background-color: hsl(153, 53%, 53%);
+  background-color: var(--webui-state-ok);
 }
 
 .state-error {
-  background-color: hsl(348, 86%, 61%);
+  background-color: var(--webui-state-error);
 }
 
 .state-maintenance {
-  background-color: hsl(229, 53%, 53%);
+  background-color: var(--webui-state-maintenance);
 }
 
 .state-unknown {
-  background-color: hsl(0, 0%, 71%);
+  background-color: var(--webui-state-unknown);
 }
 
-/* Cluster map: one small square per host */
+/* Cluster map: one square per host, big enough to aim at. A linked square shows a clear outline
+   when reached with the keyboard. Its name for screen readers is set by labelTile(). */
 .tile-host {
   display: inline-block;
-  width: 1.1rem;
-  height: 1.1rem;
-  margin: 0.1rem;
-  border-radius: 2px;
+  width: 1.4rem;
+  height: 1.4rem;
+  margin: 0.125rem;
+  border-radius: 3px;
   vertical-align: middle;
 }
 
@@ -75,17 +929,209 @@ a.tile-host:hover {
   outline: 2px solid var(--bulma-text-strong);
 }
 
-/* Hosts list: rows colored like map tiles, text readable on each color */
-tr.row-host td,
-tr.row-host a {
-  color: #fff;
+a.tile-host:focus-visible {
+  outline: 2px solid var(--bulma-link);
+  outline-offset: 2px;
 }
 
+/* Overview and host page: one card per pack, all of the same height in a row, with the pack state
+   as a colored band on top (data-state, set by the page script), the facts as tiles or chips,
+   and the age of the data at the bottom. The whole card is the link (its title link covers it):
+   it lifts on hover, and shows a ring when the link has the keyboard focus. */
+.webui-pack-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  height: 100%;
+  border-top: 0.4rem solid var(--webui-state-unknown);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.webui-pack-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--bulma-shadow), 0 0 0 1px var(--bulma-border);
+}
+
+.webui-pack-card:focus-within {
+  outline: 2px solid var(--bulma-link);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .webui-pack-card,
+  .webui-pack-card:hover {
+    transition: none;
+    transform: none;
+  }
+}
+
+.webui-pack-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.webui-pack-card-link {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--bulma-text-strong);
+}
+
+.webui-pack-card-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.webui-pack-card-link:hover {
+  color: var(--bulma-text-strong);
+}
+
+.webui-pack-card-link:focus-visible {
+  outline: none;
+}
+
+/* Notice of a card, when it can not show the numbers: loading, unavailable, old data, not managed
+   by the pack (the pack state itself is the band on top of the card) */
+.webui-card-notice {
+  flex: 0 1 auto;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--bulma-text-weak);
+  text-align: right;
+}
+
+.webui-card-notice[hidden] {
+  display: none;
+}
+
+.webui-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.webui-facts .tag {
+  height: auto;
+  min-height: 1.75em;
+  white-space: normal;
+}
+
+/* Facts given as data: one tile per number, its label under it, a mark in its state color on the
+   left (none for a neutral fact), a fill bar for a share (wider), a dimmed zero. Tiles wrap: each
+   is at least as wide as its label (a word is never cut) and they grow to fill their row. */
+.webui-facts.is-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.webui-fact {
+  display: flex;
+  flex: 1 0 4.5rem;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--bulma-border-weak);
+  border-left: 3px solid var(--bulma-border);
+  border-radius: var(--bulma-radius);
+}
+
+.webui-fact[data-state="ok"] {
+  border-left-color: var(--webui-state-ok);
+}
+
+.webui-fact[data-state="error"] {
+  border-left-color: var(--webui-state-error);
+}
+
+.webui-fact[data-state="maintenance"] {
+  border-left-color: var(--webui-state-maintenance);
+}
+
+.webui-fact[data-state="unknown"] {
+  border-left-color: var(--webui-state-unknown);
+}
+
+.webui-fact-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--bulma-text-strong);
+  white-space: nowrap;
+}
+
+.webui-fact.is-zero .webui-fact-value {
+  color: var(--bulma-text-weak);
+  font-weight: 600;
+}
+
+.webui-fact-label {
+  font-size: 0.75rem;
+  color: var(--bulma-text-weak);
+  white-space: nowrap;
+}
+
+.webui-fact.has-share {
+  flex-basis: 9rem;
+}
+
+.webui-fact-bar {
+  display: block;
+  height: 0.35rem;
+  margin-top: 0.3rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--bulma-border-weak);
+}
+
+.webui-fact-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 9999px;
+  background-color: var(--bulma-link);
+}
+
+.webui-pack-card-age {
+  margin-top: auto;
+  font-size: 0.75rem;
+  color: var(--bulma-text-weak);
+}
+
+.webui-pack-card[data-state="ok"] {
+  border-top-color: var(--webui-state-ok);
+}
+
+.webui-pack-card[data-state="error"] {
+  border-top-color: var(--webui-state-error);
+}
+
+.webui-pack-card[data-state="maintenance"] {
+  border-top-color: var(--webui-state-maintenance);
+}
+
+/* Hosts list: rows colored like map tiles, text readable on each color */
 tr.row-host.state-ok td,
-tr.row-host.state-ok a,
+tr.row-host.state-ok a {
+  color: var(--webui-state-ok-text);
+}
+
+tr.row-host.state-error td,
+tr.row-host.state-error a {
+  color: var(--webui-state-error-text);
+}
+
+tr.row-host.state-maintenance td,
+tr.row-host.state-maintenance a {
+  color: var(--webui-state-maintenance-text);
+}
+
 tr.row-host.state-unknown td,
 tr.row-host.state-unknown a {
-  color: #14161a;
+  color: var(--webui-state-unknown-text);
 }
 
 /* Output of commands (probes, consoles, jobs), kept as is */

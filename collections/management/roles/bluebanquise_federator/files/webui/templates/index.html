@@ -9,12 +9,14 @@
      the pack (GET ../<pack>/api/summary) -->
 <div class="columns is-multiline">
   {% for tile in tiles %}
-  <div class="column is-one-quarter">
-    <div class="box" data-pack="{{ tile.name }}" data-label="{{ tile.label }}">
-      <p class="has-text-weight-bold mb-2"><a href="../{{ tile.name }}/">{{ tile.label }}</a></p>
-      <p><span class="tile-host state-unknown" id="pack-{{ tile.name }}-color"></span> <span id="pack-{{ tile.name }}-state">loading</span></p>
-      <p class="mt-2" id="pack-{{ tile.name }}-text"></p>
-      <p class="is-size-7 has-text-grey mt-2" id="pack-{{ tile.name }}-age"></p>
+  <div class="column is-one-third-desktop is-half-tablet">
+    <div class="box webui-pack-card" id="pack-{{ tile.name }}-card" data-state="unknown" data-pack="{{ tile.name }}" data-label="{{ tile.label }}">
+      <div class="webui-pack-card-head">
+        <a class="webui-pack-card-link" href="../{{ tile.name }}/">{{ tile.label }}</a>
+        <span class="webui-card-notice" id="pack-{{ tile.name }}-state">loading</span>
+      </div>
+      <div class="webui-facts" id="pack-{{ tile.name }}-text"></div>
+      <p class="webui-pack-card-age" id="pack-{{ tile.name }}-age"></p>
     </div>
   </div>
   {% endfor %}
@@ -24,18 +26,18 @@
 {% endif %}
 
 <!-- Cluster map: one box per function group, one tile per host of the inventory -->
-<div class="level">
-  <div class="level-left">
-    <div class="level-item">
+<div class="webui-toolbar">
+  <div class="webui-toolbar-group">
+    <div class="webui-toolbar-item">
       <h2 class="title is-4">Hosts</h2>
     </div>
   </div>
-  <div class="level-right">
-    <div class="level-item">
-      <span class="tile-host state-ok"></span>&nbsp;ok&nbsp;&nbsp;
-      <span class="tile-host state-error"></span>&nbsp;error&nbsp;&nbsp;
-      <span class="tile-host state-maintenance"></span>&nbsp;maintenance&nbsp;&nbsp;
-      <span class="tile-host state-unknown"></span>&nbsp;unknown or old data
+  <div class="webui-toolbar-group">
+    <div class="webui-toolbar-item">
+      <span class="webui-legend-item"><span class="tile-host state-ok"></span> ok</span>
+      <span class="webui-legend-item"><span class="tile-host state-error"></span> error</span>
+      <span class="webui-legend-item"><span class="tile-host state-maintenance"></span> maintenance</span>
+      <span class="webui-legend-item"><span class="tile-host state-unknown"></span> unknown or old data</span>
     </div>
   </div>
 </div>
@@ -69,27 +71,35 @@ function hostState(states) {
 
 // One pack tile: state, text and age of the summary of the pack
 function renderPackTile(name, result) {
-  const color = document.getElementById('pack-' + name + '-color');
+  const card = document.getElementById('pack-' + name + '-card');
   const state = document.getElementById('pack-' + name + '-state');
   const text = document.getElementById('pack-' + name + '-text');
   const age = document.getElementById('pack-' + name + '-age');
 
+  // The pack state is the band on top of the card; the notice only says what the numbers can not
+  state.hidden = false;
   if (!result.ok) {
-    color.className = 'tile-host state-unknown';
+    card.dataset.state = 'unknown';
     state.textContent = 'unavailable';
-    text.textContent = result.error;
+    showFacts(text, result.error, true);
     age.textContent = '';
     return;
   }
   const summary = result.data;
   if (isStale(summary.as_of, summary.refresh)) {
-    color.className = 'tile-host state-unknown';
+    card.dataset.state = 'unknown';
     state.textContent = 'old data (was ' + summary.cluster.state + ')';
   } else {
-    color.className = 'tile-host state-' + summary.cluster.state;
+    card.dataset.state = summary.cluster.state;
     state.textContent = summary.cluster.state;
+    state.hidden = true;
   }
-  text.textContent = summary.cluster.text;
+  // The facts as tiles when the pack gives them as data, else its text as chips (older packs)
+  if (Array.isArray(summary.cluster.facts) && summary.cluster.facts.length > 0) {
+    showFactTiles(text, summary.cluster.facts);
+  } else {
+    showFacts(text, summary.cluster.text);
+  }
   age.textContent = 'Data from ' + ageText(summary.as_of);
 }
 
@@ -120,7 +130,7 @@ function renderMap(hosts, hostStates, hostTexts) {
         tile = element('a', 'tile-host state-' + hostState(hostStates[hostname]));
         tile.href = 'hosts/' + encodeURIComponent(hostname);
       }
-      tile.title = hostname + '\n' + texts.join('\n');
+      labelTile(tile, hostname + '\n' + texts.join('\n'));
       box.appendChild(tile);
     }
     container.appendChild(box);
@@ -148,7 +158,7 @@ async function loadOverview() {
   const requests = [];
   for (const box of boxes) {
     const name = box.dataset.pack;
-    requests.push(packRequest(name, 'api/summary').then(function (result) {
+    requests.push(packRequest(name, 'api/summary').then(understoodSummary).then(function (result) {
       renderPackTile(name, result);
       return result;
     }));

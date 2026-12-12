@@ -46,7 +46,7 @@ Each failure is logged with its address. When an address gets throttled, one war
 user names it tried. Many users behind one address (NAT, jump host) share its count: raise the
 limits if needed.
 
-**Log out.** The Log out button, in the left menu, makes the browser forget the WebUI password of
+**Log out.** The Log out button, in the top right corner, makes the browser forget the WebUI password of
 every pack at once (they share the address and realm). The next page asks for a user and password
 again. Tested with Chromium 158 and Firefox 161. If the login window does not show up, close the
 browser. The user name `logout` is reserved for this.
@@ -91,9 +91,23 @@ python3 resources/workflow/webui_demo.py
 Then open http://127.0.0.1:8180/ and log in as `admin` / `admin-pw`, `op` / `op-pw` (operator) or
 `view` / `view-pw` (viewer). The demo data covers about ten hosts in various states: a host in
 maintenance, an SSH host key error, a BMC error, drained and down Slurm nodes, events and console
-logs. No worker or probe daemon runs, so jobs asked from the pages stay `running`. Options:
-`--port`, `--bind` (127.0.0.1 by default: the demo passwords are public) and `--data <folder>`
-(kept after the demo; by default a temporary folder, removed at exit). Stop it with Ctrl+C.
+logs. No worker or probe daemon runs, so jobs asked from the pages stay `running`. The demo keeps
+the read times of its data current, as workers do, so pages never show it as old data; states and
+what you do through the pages are left alone. Options: `--port`, `--bind` (127.0.0.1 by default:
+the demo passwords are public), `--data <folder>` (kept after the demo; by default a temporary
+folder, removed at exit) and `--frozen` (data written once, never updated: pages then show old
+data after a few minutes). Stop it with Ctrl+C.
+
+To try several clusters, run two demos that declare each other with `--peer` (each is shown as an
+other cluster of the other, and allowed to read its summaries); `--bluebanquise-version` sets the
+BlueBanquise version a demo reports, to see the compatibility warning:
+
+```
+python3 resources/workflow/webui_demo.py --port 8180 --peer http://localhost:8181/webui/
+python3 resources/workflow/webui_demo.py --port 8181 --peer http://127.0.0.1:8180/webui/ --bluebanquise-version 2.9.0
+```
+
+Open http://127.0.0.1:8180/, then Connect on the peer's card (log in as `op` / `op-pw`).
 
 ## Testing a federator without the other packs
 

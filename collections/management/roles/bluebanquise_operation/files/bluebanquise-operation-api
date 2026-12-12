@@ -212,7 +212,22 @@ def check_user():
     return webui_auth.check_request(ROUTE_LEVELS)
 
 
+@app.after_request
+def cross_origin(response):
+    """Permission headers of the cross-origin reads (bluebanquise_webui_allowed_origins)"""
+    return webui_auth.cross_origin(response)
+
+
 # ─── REST API ───────────────────────────────────────────────────────────────────
+
+def fact(value, label, state, total=None):
+    """One fact of the summary (cluster.facts): a number, its label, its state (None: neutral),
+    and for a share its total."""
+    answer = {'value': value, 'label': label, 'state': state}
+    if total is not None:
+        answer['total'] = total
+    return answer
+
 
 @app.route('/api/summary', methods=['GET'])
 def get_summary():
@@ -245,6 +260,9 @@ def get_summary():
         texts.append('{} unknown'.format(counts['unknown']))
     if len(texts) == 0:
         texts.append('no host with a BMC')
+    # The same numbers as data, zeros included: the pack cards show them as tiles
+    facts = [fact(powered['on'], 'on', 'ok'), fact(powered['off'], 'off', None),
+             fact(counts['error'], 'BMC error', 'error'), fact(counts['unknown'], 'unknown', 'unknown')]
 
     as_of = int(time.time())
     for hostname in hosts_contract:
@@ -254,9 +272,11 @@ def get_summary():
         'contract': CONTRACT,
         'pack': 'operation',
         'version': settings['version'],
+        'collection': settings.get('collection_version'),
+        'bluebanquise': settings.get('bluebanquise_version'),
         'as_of': as_of,
         'refresh': settings['status_interval'],
-        'cluster': {'state': cluster_state, 'text': ', '.join(texts)},
+        'cluster': {'state': cluster_state, 'text': ', '.join(texts), 'facts': facts},
         'hosts': hosts_contract,
     })
 
@@ -402,6 +422,10 @@ def page(template, **values):
         template,
         pack='operation',
         version=settings['version'],
+        collection_version=settings.get('collection_version'),
+        compatible_bluebanquise=settings.get('compatible_bluebanquise', ''),
+        webui_clusters=settings.get('clusters') or [],
+        cluster_label=settings.get('cluster_label') or 'This cluster',
         packs=settings['webui_packs'],
         pack_menu=[],
         user=g.user['name'],
@@ -449,7 +473,7 @@ def main():
     app.template_folder = os.path.join(settings['webui_path'], 'templates')
 
     logging.info('bluebanquise-operation-api starting: %d host(s) with a BMC', len(hosts))
-    webui_auth.start('operation')
+    webui_auth.start('operation', settings.get('allowed_origins'))
     logging.info('Listening on %s:%d, under %s', settings['api_bind'], settings['api_port'], settings['url_prefix'])
     serve(app, host=settings['api_bind'], port=settings['api_port'], url_prefix=settings['url_prefix'])
 
