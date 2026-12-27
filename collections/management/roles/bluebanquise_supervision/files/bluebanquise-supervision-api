@@ -377,7 +377,9 @@ def main():
     webui_auth.start('supervision', settings.get('allowed_origins'))
     logging.info('Listening on %s:%d, under %s', settings['api_bind'], settings['api_port'], settings['url_prefix'])
     # waitress writes no access log, every write route logs its own requests
-    serve(app, host=settings['api_bind'], port=settings['api_port'], url_prefix=settings['url_prefix'])
+    # Without a trusted proxy, waitress removes X-Forwarded-For, and every client has the address of Apache
+    serve(app, host=settings['api_bind'], port=settings['api_port'], url_prefix=settings['url_prefix'],
+          trusted_proxy='127.0.0.1', trusted_proxy_headers={'x-forwarded-for'})
 
 
 if __name__ == '__main__':
