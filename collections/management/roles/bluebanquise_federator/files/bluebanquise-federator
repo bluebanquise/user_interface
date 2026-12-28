@@ -134,7 +134,7 @@ def cross_origin(response):
 def get_hosts():
     answer = []
     for hostname in sorted(hosts):
-        answer.append({'host': hostname, 'group': hosts[hostname]['group']})
+        answer.append({'host': hostname, 'group': hosts[hostname]['group'], 'groups': hosts[hostname]['groups']})
     return jsonify({'hosts': answer})
 
 

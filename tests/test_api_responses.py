@@ -49,7 +49,10 @@ def federator(webui_users):
 def test_federator_hosts(federator):
     response = get(federator, '/api/hosts', 'view')
     assert response.status_code == 200
-    assert response.get_json()['hosts'][0] == {'host': 'c001', 'group': 'fn_compute'}
+    assert response.get_json()['hosts'] == [
+        {'host': 'c001', 'group': 'fn_compute', 'groups': ['fn_compute', 'os_el9']},
+        {'host': 'mgt1', 'group': 'none', 'groups': []},
+    ]
 
 
 def test_federator_about(federator):
