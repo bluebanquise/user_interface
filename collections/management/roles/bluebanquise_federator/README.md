@@ -67,7 +67,9 @@ Levels in the federator:
 | Overview (`/webui/cluster/`), packs page | `viewer` |
 | Host pages | `operator` |
 
-A viewer sees the overview and the cluster map, without links to host pages.
+A viewer sees the overview and the cluster map, without links to host pages. A viewer can also
+read the names of the inventory groups of every host, through the API (`GET /api/hosts`); the
+network interfaces stay at the `operator` level.
 
 ### 4. Apply the role
 
@@ -186,7 +188,7 @@ basic authentication.
 
 | Method | Route | Level | Description |
 |--------|-------|-------|-------------|
-| GET | `/api/hosts` | viewer | Hosts of the inventory, with their function group |
+| GET | `/api/hosts` | viewer | Hosts of the inventory, with their function group and all their groups |
 | GET | `/api/hosts/<host>` | operator | Groups and network interfaces of a host |
 
 ## API explorer

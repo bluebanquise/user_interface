@@ -134,7 +134,7 @@ paths:
       operationId: get_hosts
       x-bluebanquise-level: viewer
       summary: Hosts of the inventory
-      description: Every host of the inventory and its function group, for the cluster map.
+      description: Every host of the inventory, its function group, for the cluster map, and all its groups.
       responses:
         '200':
           description: Hosts, sorted by name.
@@ -148,13 +148,18 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [host, group]
+                      required: [host, group, groups]
                       properties:
                         host: {type: string, examples: [c001]}
                         group:
                           type: string
                           description: First fn_ group of the host, or none.
                           examples: [fn_compute]
+                        groups:
+                          type: array
+                          description: Every inventory group of the host, sorted.
+                          items: {type: string}
+                          examples: [[equipment_typeC, fn_compute, os_el9]]
         '401': {$ref: '#/components/responses/Unauthorized'}
         '403': {$ref: '#/components/responses/Forbidden'}
         '429': {$ref: '#/components/responses/TooManyRequests'}
